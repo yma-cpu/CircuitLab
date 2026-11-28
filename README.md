@@ -1,4 +1,4 @@
-# Circuit Lab Ver.0.1
+# Circuit Lab Ver.0.2
 
 Raspberry Pi と Arduino 向け電子工作を学ぶための、軽量な日本語エディタです。
 
@@ -18,7 +18,14 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 - `.py` ファイルでは Python のキーワード、文字列、コメントが色分けされます。
 - 「Python を実行」は保存済みのファイルを、この PC の Python 3.12 で実行します。未保存の変更がある場合は保存を促します。
 - 実行結果とエラーは下部のコンソールに表示されます。「停止」で実行中の処理を終了できます。
-- 対象機器欄は Raspberry Pi / Arduino の選択表示です。Ver.0.1 では実行先に影響しません。
+- 対象機器欄は Raspberry Pi / Arduino の選択表示です。実行先には影響しません。
+- 「プロジェクト」→「フォルダを開く」でフォルダ内のファイルを左側に表示できます。フォルダの内容が変わったら「更新」を押してください。プロジェクトを開かなくても従来どおり単一ファイルを編集できます。
+- 画面上部の「プロジェクト」→「新規プロジェクト...」で保存先と名前を選ぶと、新しい空のフォルダを作って開きます。同名のフォルダが既にある場合は上書きしません。
+- 編集欄は方眼のない文字表示です。行番号と Python の構文強調は引き続き使えます。
+- SVG デザイン案を参考にしたダークテーマを初期値とし、「表示」メニューでライトテーマにも切り替えられます。選択したテーマと最後に開いたプロジェクトは次回起動時にも引き継がれます。
+- Ver.0.2 の実行先は「この PC」の Python のみです。対象機器欄の選択は実行先を変えません。
+
+設定ファイルは macOS では `~/Library/Application Support/CircuitLab/settings.json`、Linux では `${XDG_CONFIG_HOME:-~/.config}/CircuitLab/settings.json` に保存します。設定が壊れていた場合は初期値で起動します。
 
 ## テスト
 
@@ -33,6 +40,13 @@ python3.12 -m unittest discover -s tests -v
 - `circuit_lab/editor.py`: テキスト編集欄、スクロールに追従する行番号
 - `circuit_lab/syntax.py`: Python の構文強調
 - `circuit_lab/runner.py`: Python 子プロセスの実行、出力取得、停止
+- `circuit_lab/execution.py`: 実行先の内部管理
+- `circuit_lab/project.py`: プロジェクトフォルダのファイル一覧
+- `circuit_lab/settings.py`: 設定の読み書き
+- `circuit_lab/theme.py`: ライト・ダークテーマ
+- `docs/benchmark.md`: Ver.0.1 の実機検証結果
+- `docs/module-design.md`: 将来のモジュール管理方針
+- `docs/design/ui-guidelines.md`: SVG に基づく UI 設計方針
 - `tests/`: 画面を開かずに確認できる処理のテスト
 
 ## 今後の予定

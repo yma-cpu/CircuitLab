@@ -30,9 +30,10 @@ def python_spans(source):
     return spans
 
 
-def highlight_text(widget):
-    for tag, color in HIGHLIGHT_COLORS.items():
-        widget.tag_configure(tag, foreground=color)
+def highlight_text(widget, colors=None):
+    colors = HIGHLIGHT_COLORS if colors is None else colors
+    for tag in HIGHLIGHT_COLORS:
+        widget.tag_configure(tag, foreground=colors[tag])
         widget.tag_remove(tag, "1.0", "end")
     source = widget.get("1.0", "end-1c")
     for tag, start, end in python_spans(source):

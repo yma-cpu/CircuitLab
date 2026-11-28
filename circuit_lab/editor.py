@@ -7,7 +7,13 @@ class CodeEditor(ttk.Frame):
     def __init__(self, parent):
         super().__init__(parent)
         self._redraw_id = None
-        editor_font = tkfont.nametofont("TkFixedFont")
+        self.gutter_foreground = "#666666"
+        fixed_font = tkfont.nametofont("TkFixedFont")
+        editor_font = tkfont.Font(
+            family=fixed_font.actual("family"),
+            size=max(10, fixed_font.actual("size")),
+        )
+        self.editor_font = editor_font
 
         self.lines = tk.Canvas(self, width=48, bg="#f0f0f0", highlightthickness=0)
         self.text = tk.Text(
@@ -54,6 +60,6 @@ class CodeEditor(ttk.Frame):
                 break
             self.lines.create_text(
                 42, info[1] + info[3] / 2, anchor="e", text=str(line_number),
-                font=self.text.cget("font"), fill="#666666",
+                font=self.text.cget("font"), fill=self.gutter_foreground,
             )
             line_number += 1

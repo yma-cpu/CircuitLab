@@ -1,11 +1,14 @@
 import queue
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from circuit_lab.editor import CodeEditor
-from circuit_lab.runner import PythonRunner
+from circuit_lab.execution import ExecutionManager
+from circuit_lab.project import Project, create_project
+from circuit_lab.settings import load_settings, save_settings
 from circuit_lab.syntax import highlight_text
+from circuit_lab.theme import THEMES, apply_theme
 
 
 class CircuitLabApp(tk.Tk):
@@ -13,15 +16,24 @@ class CircuitLabApp(tk.Tk):
         super().__init__()
         self.path = None
         self.dirty = False
-        self.runner = PythonRunner()
+        self.project = None
+        self.settings = load_settings()
+        self.runner = ExecutionManager()
         self.active_run_id = None
         self._highlight_id = None
+        self._loaded_directories = set()
 
         self.title("Circuit Lab - 無題")
         self.geometry("1024x600")
         self.minsize(800, 500)
         self._build_menu()
         self._build_layout()
+        self._set_theme(self.settings["theme"], save=False)
+        if self.settings["last_project"]:
+            try:
+                self._set_project(self.settings["last_project"], save=False)
+            except ValueError:
+                pass
         self.editor.text.bind("<<Modified>>", self._on_modified)
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.after(50, self._drain_runner_events)
@@ -37,6 +49,17 @@ class CircuitLabApp(tk.Tk):
         file_menu.add_separator()
         file_menu.add_command(label="終了", command=self._close)
         menu.add_cascade(label="ファイル", menu=file_menu)
+        project_menu = tk.Menu(menu, tearoff=False)
+        project_menu.add_command(label="新規プロジェクト...", command=self.new_project)
+        project_menu.add_command(label="フォルダを開く...", command=self.open_project)
+        project_menu.add_command(label="プロジェクトを閉じる", command=self.close_project)
+        project_menu.add_command(label="ツリーを更新", command=self.refresh_tree)
+        menu.add_cascade(label="プロジェクト", menu=project_menu)
+        theme_menu = tk.Menu(menu, tearoff=False)
+        self.theme_choice = tk.StringVar(value=self.settings["theme"])
+        theme_menu.add_radiobutton(label="ライト", variable=self.theme_choice, value="light", command=self.change_theme)
+        theme_menu.add_radiobutton(label="ダーク", variable=self.theme_choice, value="dark", command=self.change_theme)
+        menu.add_cascade(label="表示", menu=theme_menu)
         self.config(menu=menu)
         for key, action in (("n", self.new_file), ("o", self.open_file), ("s", self.save_file)):
             self.bind_all(f"<Control-{key}>", self._shortcut(action))
@@ -50,7 +73,17 @@ class CircuitLabApp(tk.Tk):
         return handler
 
     def _build_layout(self):
-        toolbar = ttk.Frame(self, padding=5)
+        header = ttk.Frame(self, style="Header.TFrame", padding=(8, 4))
+        header.pack(fill="x")
+        ttk.Label(header, text="Circuit Lab", style="Brand.TLabel").pack(side="left")
+        self.target = ttk.Combobox(
+            header, values=("Raspberry Pi", "Arduino"), state="readonly", width=17,
+        )
+        self.target.current(0)
+        self.target.pack(side="right", padx=(4, 0))
+        ttk.Label(header, text="対象機器:", style="Header.TLabel").pack(side="right")
+
+        toolbar = ttk.Frame(self, style="Toolbar.TFrame", padding=(5, 3))
         toolbar.pack(fill="x")
         ttk.Button(toolbar, text="新規", command=self.new_file).pack(side="left", padx=2)
         ttk.Button(toolbar, text="開く", command=self.open_file).pack(side="left", padx=2)
@@ -59,25 +92,137 @@ class CircuitLabApp(tk.Tk):
         self.run_button.pack(side="left", padx=(12, 2))
         self.stop_button = ttk.Button(toolbar, text="停止", command=self.stop_code, state="disabled")
         self.stop_button.pack(side="left", padx=2)
-        ttk.Label(toolbar, text="対象機器:").pack(side="left", padx=(20, 4))
-        self.target = ttk.Combobox(
-            toolbar, values=("Raspberry Pi", "Arduino"), state="readonly", width=17,
-        )
-        self.target.current(0)
-        self.target.pack(side="left")
+        ttk.Label(toolbar, text="実行先: この PC", style="Toolbar.TLabel").pack(side="right", padx=5)
 
-        pane = ttk.PanedWindow(self, orient="vertical")
-        pane.pack(fill="both", expand=True)
-        self.editor = CodeEditor(pane)
-        pane.add(self.editor, weight=4)
-        console_frame = ttk.Frame(pane)
-        ttk.Label(console_frame, text="コンソール（この PC で実行）").pack(anchor="w", padx=5)
+        vertical_pane = ttk.PanedWindow(self, orient="vertical")
+        vertical_pane.pack(fill="both", expand=True)
+        horizontal_pane = ttk.PanedWindow(vertical_pane, orient="horizontal")
+        self.tree_frame = ttk.Frame(horizontal_pane, style="Sidebar.TFrame")
+        tree_header = ttk.Frame(self.tree_frame, style="Sidebar.TFrame")
+        tree_header.pack(fill="x")
+        self.project_label = ttk.Label(tree_header, text="プロジェクトなし", style="Sidebar.TLabel")
+        self.project_label.pack(side="left", padx=5)
+        ttk.Button(tree_header, text="更新", command=self.refresh_tree).pack(side="right")
+        self.tree = ttk.Treeview(self.tree_frame, show="tree")
+        self.tree.column("#0", width=200, minwidth=120)
+        tree_scroll = ttk.Scrollbar(self.tree_frame, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=tree_scroll.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        tree_scroll.pack(side="right", fill="y")
+        self.tree.bind("<<TreeviewOpen>>", self._on_tree_open)
+        self.tree.bind("<Double-1>", self._on_tree_double_click)
+        horizontal_pane.add(self.tree_frame, weight=1)
+        self.editor = CodeEditor(horizontal_pane)
+        horizontal_pane.add(self.editor, weight=4)
+        vertical_pane.add(horizontal_pane, weight=4)
+        console_frame = ttk.Frame(vertical_pane, style="Console.TFrame")
+        ttk.Label(console_frame, text="コンソール（この PC で実行）", style="Console.TLabel").pack(anchor="w", padx=5)
         self.console = tk.Text(console_frame, height=8, wrap="word", state="disabled")
         console_scroll = ttk.Scrollbar(console_frame, orient="vertical", command=self.console.yview)
         self.console.configure(yscrollcommand=console_scroll.set)
         self.console.pack(side="left", fill="both", expand=True)
         console_scroll.pack(side="right", fill="y")
-        pane.add(console_frame, weight=1)
+        vertical_pane.add(console_frame, weight=1)
+
+    def _save_settings(self):
+        try:
+            save_settings(self.settings)
+        except OSError as error:
+            messagebox.showerror("設定を保存できません", str(error), parent=self)
+
+    def _set_theme(self, theme_name, save=True):
+        apply_theme(self, self.editor, self.console, self.tree, theme_name)
+        self.settings["theme"] = theme_name
+        self.theme_choice.set(theme_name)
+        self._refresh_highlight()
+        if save:
+            self._save_settings()
+
+    def change_theme(self):
+        self._set_theme(self.theme_choice.get())
+
+    def _set_project(self, folder, save=True):
+        project = Project(folder)
+        self.project = project
+        self.project_label.configure(text=project.root.name or str(project.root))
+        self.refresh_tree()
+        self.settings["last_project"] = str(project.root)
+        if save:
+            self._save_settings()
+
+    def open_project(self):
+        selected = filedialog.askdirectory(parent=self, title="プロジェクトのフォルダを選択")
+        if selected:
+            try:
+                self._set_project(selected)
+            except (OSError, ValueError) as error:
+                messagebox.showerror("プロジェクトを開けません", str(error), parent=self)
+
+    def new_project(self):
+        parent = filedialog.askdirectory(parent=self, title="新しいプロジェクトの保存先")
+        if not parent:
+            return
+        name = simpledialog.askstring("新規プロジェクト", "プロジェクト名を入力してください。", parent=self)
+        if name is None:
+            return
+        try:
+            project = create_project(parent, name)
+            self._set_project(project.root)
+        except (OSError, ValueError) as error:
+            messagebox.showerror("プロジェクトを作成できません", str(error), parent=self)
+
+    def close_project(self):
+        self.project = None
+        self.project_label.configure(text="プロジェクトなし")
+        self.refresh_tree()
+        self.settings["last_project"] = None
+        self._save_settings()
+
+    def refresh_tree(self):
+        children = self.tree.get_children()
+        if children:
+            self.tree.delete(*children)
+        self._loaded_directories.clear()
+        if self.project is None:
+            return
+        root_id = self.tree.insert("", "end", text=str(self.project.root), open=True)
+        self._populate_tree_node(root_id, self.project.root)
+
+    def _populate_tree_node(self, node_id, folder):
+        if folder in self._loaded_directories:
+            return
+        try:
+            children = self.project.children(folder)
+        except OSError as error:
+            messagebox.showerror("フォルダを読めません", str(error), parent=self)
+            return
+        self._loaded_directories.add(folder)
+        for path in children:
+            item_id = self.tree.insert(node_id, "end", text=path.name, values=(str(path),))
+            if path.is_dir():
+                self.tree.insert(item_id, "end", text="")
+
+    def _on_tree_open(self, _event):
+        item_id = self.tree.focus()
+        if not item_id:
+            return
+        values = self.tree.item(item_id, "values")
+        folder = Path(values[0]) if values else self.project.root
+        if folder.is_dir() and folder not in self._loaded_directories:
+            children = self.tree.get_children(item_id)
+            if children:
+                self.tree.delete(*children)
+            self._populate_tree_node(item_id, folder)
+
+    def _on_tree_double_click(self, event):
+        item_id = self.tree.identify_row(event.y)
+        if not item_id:
+            return
+        values = self.tree.item(item_id, "values")
+        if values:
+            path = Path(values[0])
+            if path.is_file():
+                self._open_path(path)
 
     def _on_modified(self, _event=None):
         if not self.editor.text.edit_modified():
@@ -93,7 +238,7 @@ class CircuitLabApp(tk.Tk):
     def _refresh_highlight(self):
         self._highlight_id = None
         if self.path is None or self.path.suffix.lower() == ".py":
-            highlight_text(self.editor.text)
+            highlight_text(self.editor.text, THEMES[self.settings["theme"]])
         else:
             for tag in ("keyword", "string", "comment"):
                 self.editor.text.tag_remove(tag, "1.0", "end")
@@ -131,11 +276,16 @@ class CircuitLabApp(tk.Tk):
         if not self._confirm_discard():
             return
         selected = filedialog.askopenfilename(
-            parent=self, filetypes=(("Python ファイル", "*.py"), ("すべてのファイル", "*")),
+            parent=self, initialdir=str(self.project.root) if self.project else None,
+            filetypes=(("Python ファイル", "*.py"), ("すべてのファイル", "*")),
         )
         if not selected:
             return
-        path = Path(selected)
+        self._open_path(Path(selected), confirmed=True)
+
+    def _open_path(self, path, confirmed=False):
+        if not confirmed and not self._confirm_discard():
+            return
         try:
             content = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as error:
@@ -155,11 +305,14 @@ class CircuitLabApp(tk.Tk):
         self.editor.text.edit_modified(False)
         self.dirty = False
         self._update_title()
+        if self.project is not None and self.path.resolve().is_relative_to(self.project.root):
+            self.refresh_tree()
         return True
 
     def save_as(self):
         selected = filedialog.asksaveasfilename(
-            parent=self, defaultextension=".py",
+            parent=self, initialdir=str(self.project.root) if self.project else None,
+            defaultextension=".py",
             filetypes=(("Python ファイル", "*.py"), ("すべてのファイル", "*")),
         )
         if not selected:
