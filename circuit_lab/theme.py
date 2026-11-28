@@ -19,6 +19,7 @@ THEMES = {
         "keyword": "#7c3aed",
         "string": "#15803d",
         "comment": "#6b7280",
+        "preprocessor": "#7c3aed",
     },
     "dark": {
         "background": "#20252b",
@@ -37,6 +38,7 @@ THEMES = {
         "keyword": "#c4b5fd",
         "string": "#86efac",
         "comment": "#9ca3af",
+        "preprocessor": "#93c5fd",
     },
 }
 
@@ -61,7 +63,22 @@ def apply_theme(root, editor, console, tree, theme_name):
     style.configure("TPanedwindow", background=colors["background"])
     style.configure("Treeview", background=colors["sidebar_background"], foreground=colors["foreground"], fieldbackground=colors["sidebar_background"])
     style.map("Treeview", background=[("selected", colors["selection"])], foreground=[("selected", colors["foreground"])])
-    style.configure("TCombobox", fieldbackground=colors["button_background"], foreground=colors["foreground"])
+    style.configure(
+        "TCombobox", background=colors["button_background"],
+        fieldbackground=colors["button_background"], foreground=colors["foreground"],
+        selectbackground=colors["button_background"], selectforeground=colors["foreground"],
+    )
+    style.map(
+        "TCombobox",
+        fieldbackground=[("readonly", colors["button_background"])],
+        foreground=[("readonly", colors["foreground"])],
+        selectbackground=[("readonly", colors["button_background"])],
+        selectforeground=[("readonly", colors["foreground"])],
+    )
+    root.option_add("*TCombobox*Listbox.background", colors["button_background"])
+    root.option_add("*TCombobox*Listbox.foreground", colors["foreground"])
+    root.option_add("*TCombobox*Listbox.selectBackground", colors["accent"])
+    root.option_add("*TCombobox*Listbox.selectForeground", colors["foreground"])
     root.configure(background=colors["background"])
     editor.text.configure(
         background=colors["editor_background"], foreground=colors["foreground"],
