@@ -26,6 +26,7 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 - 現在の実行先は「この PC」の Python のみです。対象機器欄の選択は実行先を変えません。
 - 左側の「Arduino 接続」で「更新」を押すと、Arduino CLI の版、接続ポート、候補ボードの FQBN を確認できます。起動時には自動検出を行いません。Arduino CLI がなくても Python 編集・実行は使えます。
 - v0.3.1 は機器検出の段階です。Arduino コード編集、コンパイル、書き込み、シリアルモニターは後続の段階で追加します。
+- Arduino 接続の確認で JSON の読み取りに問題があった場合は、下部コンソールにコマンド名・問題の項目を表示します。ボード定義一覧の取得だけが失敗しても、検出済みポートと候補 FQBN は表示します。
 
 Arduino CLI は別途インストールが必要です。Circuit Lab は自動でインストールやボード用コアの取得を行いません。導入方法は [Arduino CLI 公式案内](https://arduino.github.io/arduino-cli/latest/installation/) を参照してください。
 

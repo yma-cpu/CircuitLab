@@ -187,6 +187,7 @@ class CircuitLabApp(tk.Tk):
                         self.arduino_status.configure(text="Arduino CLI 未導入")
                     else:
                         self.arduino_status.configure(text=str(value))
+                        self._write_console(f"[Arduino CLI] {value}\n")
                     continue
                 self.available_ports = value.ports
                 board_by_fqbn = {board.fqbn: board for board in value.boards}
@@ -208,8 +209,11 @@ class CircuitLabApp(tk.Tk):
                 self.port_choice.set("")
                 self.board_choice.set("")
                 self.arduino_status.configure(
-                    text=f"CLI {value.version} / 接続 {len(value.ports)} 件",
+                    text=f"CLI {value.version} / 接続 {len(value.ports)} 件"
+                    + (" / 警告はコンソール参照" if value.warnings else ""),
                 )
+                for warning in value.warnings:
+                    self._write_console(f"[Arduino CLI] {warning}\n")
                 if port_labels:
                     self.port_choice.current(0)
                     self._on_port_selected()

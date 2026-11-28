@@ -31,11 +31,14 @@ class CliSnapshot:
     version: str
     ports: tuple[PortInfo, ...]
     boards: tuple[BoardInfo, ...]
+    warnings: tuple[str, ...] = ()
 
 
-def _boards_from_json(items):
+def _boards_from_json(items, field_name="boards"):
     if not isinstance(items, list):
-        raise ArduinoCliError("ボード一覧の形式を読み取れません。")
+        raise ArduinoCliError(
+            f"JSON の {field_name} は配列が必要です（実際: {type(items).__name__}）。"
+        )
     boards = []
     for item in items:
         if not isinstance(item, dict):
@@ -49,16 +52,31 @@ def _boards_from_json(items):
 
 def parse_ports(data):
     if isinstance(data, dict):
+        if data and "detected_ports" not in data:
+            raise ArduinoCliError("JSON に detected_ports がありません。")
         items = data.get("detected_ports")
+        if items is None:
+            items = []
     else:
         items = data
     if not isinstance(items, list):
-        raise ArduinoCliError("接続機器一覧の形式を読み取れません。")
+        raise ArduinoCliError(
+            f"JSON の detected_ports は配列が必要です（実際: {type(items).__name__}）。"
+        )
     ports = []
     for item in items:
-        if not isinstance(item, dict) or not isinstance(item.get("port"), dict):
+        if not isinstance(item, dict):
             continue
-        port = item["port"]
+        if isinstance(item.get("port"), dict):
+            port = item["port"]
+            board_items = item.get("matching_boards")
+            board_field = "matching_boards"
+        else:
+            port = item
+            board_items = item.get("boards")
+            board_field = "boards"
+        if board_items is None:
+            board_items = []
         address = port.get("address")
         if not isinstance(address, str) or not address:
             continue
@@ -68,13 +86,20 @@ def parse_ports(data):
             address,
             label if isinstance(label, str) and label else address,
             protocol if isinstance(protocol, str) else "",
-            _boards_from_json(item.get("matching_boards", [])),
+            _boards_from_json(board_items, board_field),
         ))
     return tuple(ports)
 
 
 def parse_boards(data):
-    items = data.get("boards") if isinstance(data, dict) else data
+    if isinstance(data, dict):
+        if data and "boards" not in data:
+            raise ArduinoCliError("JSON に boards がありません。")
+        items = data.get("boards")
+        if items is None:
+            items = []
+    else:
+        items = data
     return _boards_from_json(items)
 
 
@@ -99,7 +124,11 @@ class ArduinoCli:
         try:
             return json.loads(result.stdout)
         except json.JSONDecodeError as error:
-            raise ArduinoCliError("Arduino CLI の JSON を読み取れません。") from error
+            command = " ".join(arguments[:2])
+            raise ArduinoCliError(
+                f"{command} の JSON を読み取れません: {error.msg} "
+                f"（行 {error.lineno}、列 {error.colno}）。"
+            ) from error
 
     def scan(self):
         executable = self.executable or shutil.which("arduino-cli")
@@ -115,5 +144,8 @@ class ArduinoCli:
         ports = parse_ports(self._command(
             "board", "list", "--json", "--discovery-timeout", "2s", timeout=8,
         ))
-        boards = parse_boards(self._command("board", "listall", "--json", timeout=10))
+        try:
+            boards = parse_boards(self._command("board", "listall", "--json", timeout=10))
+        except ArduinoCliError as error:
+            return CliSnapshot(version, ports, (), (f"board listall: {error}",))
         return CliSnapshot(version, ports, boards)
