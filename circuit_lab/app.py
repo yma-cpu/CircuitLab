@@ -1,8 +1,10 @@
 import queue
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+from circuit_lab.arduino_cli import ArduinoCli, ArduinoCliError, ArduinoCliUnavailable
 from circuit_lab.editor import CodeEditor
 from circuit_lab.execution import ExecutionManager
 from circuit_lab.project import Project, create_project
@@ -19,6 +21,11 @@ class CircuitLabApp(tk.Tk):
         self.project = None
         self.settings = load_settings()
         self.runner = ExecutionManager()
+        self.arduino_cli = ArduinoCli()
+        self.arduino_events = queue.Queue()
+        self.arduino_busy = False
+        self.available_ports = ()
+        self.available_boards = ()
         self.active_run_id = None
         self._highlight_id = None
         self._loaded_directories = set()
@@ -103,14 +110,17 @@ class CircuitLabApp(tk.Tk):
         self.project_label = ttk.Label(tree_header, text="プロジェクトなし", style="Sidebar.TLabel")
         self.project_label.pack(side="left", padx=5)
         ttk.Button(tree_header, text="更新", command=self.refresh_tree).pack(side="right")
-        self.tree = ttk.Treeview(self.tree_frame, show="tree")
+        tree_body = ttk.Frame(self.tree_frame, style="Sidebar.TFrame")
+        tree_body.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(tree_body, show="tree")
         self.tree.column("#0", width=200, minwidth=120)
-        tree_scroll = ttk.Scrollbar(self.tree_frame, orient="vertical", command=self.tree.yview)
+        tree_scroll = ttk.Scrollbar(tree_body, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=tree_scroll.set)
         self.tree.pack(side="left", fill="both", expand=True)
         tree_scroll.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewOpen>>", self._on_tree_open)
         self.tree.bind("<Double-1>", self._on_tree_double_click)
+        self._build_arduino_panel()
         horizontal_pane.add(self.tree_frame, weight=1)
         self.editor = CodeEditor(horizontal_pane)
         horizontal_pane.add(self.editor, weight=4)
@@ -123,6 +133,98 @@ class CircuitLabApp(tk.Tk):
         self.console.pack(side="left", fill="both", expand=True)
         console_scroll.pack(side="right", fill="y")
         vertical_pane.add(console_frame, weight=1)
+
+    def _build_arduino_panel(self):
+        panel = ttk.Frame(self.tree_frame, style="Sidebar.TFrame", padding=(5, 4))
+        panel.pack(fill="x")
+        heading = ttk.Frame(panel, style="Sidebar.TFrame")
+        heading.pack(fill="x")
+        ttk.Label(heading, text="Arduino 接続", style="Sidebar.TLabel").pack(side="left")
+        self.arduino_refresh_button = ttk.Button(heading, text="更新", command=self.refresh_arduino)
+        self.arduino_refresh_button.pack(side="right")
+        self.arduino_status = ttk.Label(
+            panel, text="更新を押して接続を確認", style="Sidebar.TLabel", wraplength=210,
+        )
+        self.arduino_status.pack(fill="x", pady=(3, 2))
+        ttk.Label(panel, text="ポート", style="Sidebar.TLabel").pack(anchor="w")
+        self.port_choice = ttk.Combobox(panel, state="disabled", width=22)
+        self.port_choice.pack(fill="x", pady=(0, 3))
+        self.port_choice.bind("<<ComboboxSelected>>", self._on_port_selected)
+        ttk.Label(panel, text="ボード / FQBN", style="Sidebar.TLabel").pack(anchor="w")
+        self.board_choice = ttk.Combobox(panel, state="disabled", width=22)
+        self.board_choice.pack(fill="x")
+
+    def refresh_arduino(self):
+        if self.arduino_busy:
+            return
+        self.arduino_busy = True
+        self.arduino_status.configure(text="Arduino CLI を確認中...")
+        self.arduino_refresh_button.configure(state="disabled")
+        threading.Thread(target=self._scan_arduino, daemon=True).start()
+
+    def _scan_arduino(self):
+        try:
+            snapshot = self.arduino_cli.scan()
+        except ArduinoCliError as error:
+            self.arduino_events.put(("error", error))
+        else:
+            self.arduino_events.put(("result", snapshot))
+
+    def _drain_arduino_events(self):
+        try:
+            while True:
+                kind, value = self.arduino_events.get_nowait()
+                self.arduino_busy = False
+                self.arduino_refresh_button.configure(state="normal")
+                if kind == "error":
+                    self.available_ports = ()
+                    self.available_boards = ()
+                    self.port_choice.set("")
+                    self.board_choice.set("")
+                    self.port_choice.configure(values=(), state="disabled")
+                    self.board_choice.configure(values=(), state="disabled")
+                    if isinstance(value, ArduinoCliUnavailable):
+                        self.arduino_status.configure(text="Arduino CLI 未導入")
+                    else:
+                        self.arduino_status.configure(text=str(value))
+                    continue
+                self.available_ports = value.ports
+                board_by_fqbn = {board.fqbn: board for board in value.boards}
+                for port in value.ports:
+                    for board in port.matching_boards:
+                        board_by_fqbn.setdefault(board.fqbn, board)
+                self.available_boards = tuple(board_by_fqbn.values())
+                port_labels = [
+                    port.label if port.label == port.address else f"{port.label} ({port.address})"
+                    for port in self.available_ports
+                ]
+                board_labels = [f"{board.name} ({board.fqbn})" for board in self.available_boards]
+                self.port_choice.configure(
+                    values=port_labels, state="readonly" if port_labels else "disabled",
+                )
+                self.board_choice.configure(
+                    values=board_labels, state="readonly" if board_labels else "disabled",
+                )
+                self.port_choice.set("")
+                self.board_choice.set("")
+                self.arduino_status.configure(
+                    text=f"CLI {value.version} / 接続 {len(value.ports)} 件",
+                )
+                if port_labels:
+                    self.port_choice.current(0)
+                    self._on_port_selected()
+        except queue.Empty:
+            pass
+
+    def _on_port_selected(self, _event=None):
+        index = self.port_choice.current()
+        if index < 0 or index >= len(self.available_ports):
+            return
+        matches = {board.fqbn for board in self.available_ports[index].matching_boards}
+        for board_index, board in enumerate(self.available_boards):
+            if board.fqbn in matches:
+                self.board_choice.current(board_index)
+                return
 
     def _save_settings(self):
         try:
@@ -372,6 +474,7 @@ class CircuitLabApp(tk.Tk):
                     self.stop_button.configure(state="disabled")
         except queue.Empty:
             pass
+        self._drain_arduino_events()
         self.after(50, self._drain_runner_events)
 
     def _close(self):
