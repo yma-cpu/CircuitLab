@@ -1,4 +1,4 @@
-# Circuit Lab Ver.0.3.4
+# Circuit Lab Ver.0.3.5
 
 Raspberry Pi と Arduino 向け電子工作を学ぶための、軽量な日本語エディタです。
 
@@ -27,6 +27,10 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 - 「自動スクロール」を外すと表示位置を維持できます。「ログ消去」は画面の表示だけを消します。「切断」で通信を終えます。
 - シリアルモニター接続中に「書込」を押すと、先にモニターを切断してから書き込みます。USB が外れるなどして通信が終わった場合は状態欄を確認し、必要なら左側の「更新」を押してください。
 - `examples/SerialHello/SerialHello.ino` は受信文字を返し、1 秒ごとにメッセージを送る確認用の例です。自分のプロジェクトに保存して書き込み、通信速度 `9600` で接続すると動作を確認できます。
+- エディタと下部パネルの境界をドラッグすると表示の高さを変更できます。上の「下部を隠す／下部を表示」で折りたたみ・再表示できます。
+- 各タブの「別ウィンドウ」でコンソールとシリアルモニターを個別に外へ出せます。別ウィンドウは通常のウィンドウと同様に移動・拡大・最大化できます。「格納」または別ウィンドウを閉じる操作で元のタブに戻ります。両方を同時に外へ出せます。
+- パネルの「A-」「A+」で文字サイズを変更できます。別ウィンドウの「常に手前」は各ウィンドウごとに切り替えられます。位置・大きさ、格納状態、下部の高さ、文字サイズは次回起動時にも復元します。
+- 表示場所を切り替えても通信は続き、ログと通信速度・送信欄の内容を引き継ぎます。
 - `.py` を Arduino として、または `.ino` を Python として実行することはできません。
 - 実行結果とエラーは下部のコンソールに表示されます。「停止」で実行中の処理を終了できます。
 - 「プロジェクト」→「フォルダを開く」でフォルダ内のファイルを左側に表示できます。フォルダの内容が変わったら「更新」を押してください。プロジェクトを開かなくても従来どおり単一ファイルを編集できます。
@@ -46,6 +50,12 @@ Arduino CLI は別途インストールが必要です。Circuit Lab は自動�
 python3.12 -m unittest discover -s tests -v
 ```
 
+macOS または Linux の画面が使える環境では、パネルの表示・格納・復元を確認できます。
+
+```sh
+python3.12 tests/gui_smoke.py
+```
+
 ## 構成
 
 - `main.py`: 起動入口
@@ -57,6 +67,7 @@ python3.12 -m unittest discover -s tests -v
 - `circuit_lab/arduino_cli.py`: Arduino CLI の確認、機器・FQBN の取得と JSON 解析
 - `circuit_lab/arduino_runner.py`: Arduino CLI の非同期コンパイル・書込・停止
 - `circuit_lab/serial_monitor.py`: シリアル通信の接続・送受信・切断と受信イベントの上限
+- `circuit_lab/panel_layout.py`: パネル設定の検証とウィンドウ位置の補正
 - `circuit_lab/sketch.py`: ファイル形式と Arduino スケッチ名の確認
 - `circuit_lab/project.py`: プロジェクトフォルダのファイル一覧
 - `circuit_lab/settings.py`: 設定の読み書き
@@ -64,7 +75,8 @@ python3.12 -m unittest discover -s tests -v
 - `examples/Blink/Blink.ino`: LED 点滅のサンプル
 - `examples/SerialHello/SerialHello.ino`: シリアル通信のサンプル
 - `docs/benchmark.md`: 実機性能と動作の記録
-- `docs/releases/v0.3.4.md`: 今回の変更と検証状況
+- `docs/releases/v0.3.4.md`: シリアルモニター追加時の変更と検証状況
+- `docs/releases/v0.3.5.md`: パネル表示の変更と検証状況
 - `docs/module-design.md`: 将来のモジュール管理方針
 - `docs/design/ui-guidelines.md`: SVG に基づく UI 設計方針
 - `tests/`: 画面を開かずに確認できる処理のテスト

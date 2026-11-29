@@ -3,12 +3,14 @@ import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import font as tkfont
 
 from circuit_lab.arduino_cli import ArduinoCli, ArduinoCliError, ArduinoCliUnavailable
 from circuit_lab.arduino_runner import ArduinoRunner
 from circuit_lab.editor import CodeEditor
 from circuit_lab.execution import ExecutionManager
 from circuit_lab.project import Project, create_project
+from circuit_lab.panel_layout import clamp_geometry, normalize_panel_layout
 from circuit_lab.settings import load_settings, save_settings
 from circuit_lab.serial_monitor import BAUD_RATES, SerialMonitor
 from circuit_lab.sketch import file_mode, sketch_folder, sketch_save_path
@@ -23,6 +25,22 @@ class CircuitLabApp(tk.Tk):
         self.dirty = False
         self.project = None
         self.settings = load_settings()
+        self.panel_layout = normalize_panel_layout(self.settings.get("panels"))
+        self._restoring_layout = True
+        self.panel_frames = {}
+        self.panel_windows = {}
+        self.panel_fonts = {}
+        self._geometry_save_ids = {}
+        fixed = tkfont.nametofont("TkFixedFont")
+        for name in ("console", "serial"):
+            self.panel_fonts[name] = tkfont.Font(
+                family=fixed.actual("family"), size=self.panel_layout[name]["font_size"],
+            )
+        self.panel_topmost = {
+            name: tk.BooleanVar(value=self.panel_layout[name]["topmost"])
+            for name in ("console", "serial")
+        }
+        self.serial_auto_scroll = tk.BooleanVar(value=True)
         self.runner = ExecutionManager()
         self.arduino_runner = ArduinoRunner()
         self.serial_monitor = SerialMonitor()
@@ -39,6 +57,8 @@ class CircuitLabApp(tk.Tk):
         self.serial_upload_cancelled = False
         self.serial_log_chars = 0
         self.serial_log_lines = 0
+        self.console_log_chars = 0
+        self.console_log_lines = 0
         self._serial_dropped_seen = 0
         self._serial_error_seen = False
         self._highlight_id = None
@@ -50,6 +70,7 @@ class CircuitLabApp(tk.Tk):
         self._build_menu()
         self._build_layout()
         self._set_theme(self.settings["theme"], save=False)
+        self.after_idle(self._restore_panel_layout)
         if self.settings["last_project"]:
             try:
                 self._set_project(self.settings["last_project"], save=False)
@@ -122,12 +143,17 @@ class CircuitLabApp(tk.Tk):
         self.upload_button = ttk.Button(action_slot, text="書込", command=self.upload_code)
         self.stop_button = ttk.Button(toolbar, text="停止", command=self.stop_code, state="disabled")
         self.stop_button.pack(side="left", padx=2)
+        self.panel_toggle_button = ttk.Button(
+            toolbar, text="下部を隠す", command=self.toggle_output_panel,
+        )
+        self.panel_toggle_button.pack(side="left", padx=(8, 2))
         self.target_label = ttk.Label(toolbar, text="実行先: この PC", style="Toolbar.TLabel")
         self.target_label.pack(side="right", padx=5)
 
-        vertical_pane = ttk.PanedWindow(self, orient="vertical")
-        vertical_pane.pack(fill="both", expand=True)
-        horizontal_pane = ttk.PanedWindow(vertical_pane, orient="horizontal")
+        self.vertical_pane = ttk.PanedWindow(self, orient="vertical")
+        self.vertical_pane.pack(fill="both", expand=True)
+        self.vertical_pane.bind("<ButtonRelease-1>", self._remember_panel_height)
+        horizontal_pane = ttk.PanedWindow(self.vertical_pane, orient="horizontal")
         self.tree_frame = ttk.Frame(horizontal_pane, style="Sidebar.TFrame")
         tree_header = ttk.Frame(self.tree_frame, style="Sidebar.TFrame")
         tree_header.pack(fill="x")
@@ -148,27 +174,55 @@ class CircuitLabApp(tk.Tk):
         horizontal_pane.add(self.tree_frame, weight=1)
         self.editor = CodeEditor(horizontal_pane)
         horizontal_pane.add(self.editor, weight=4)
-        vertical_pane.add(horizontal_pane, weight=4)
-        console_frame = ttk.Frame(vertical_pane, style="Console.TFrame")
-        self.output_tabs = ttk.Notebook(console_frame)
+        self.vertical_pane.add(horizontal_pane, weight=4)
+        self.output_frame = ttk.Frame(self.vertical_pane, style="Console.TFrame")
+        self.output_tabs = ttk.Notebook(self.output_frame)
         self.output_tabs.pack(fill="both", expand=True)
-        console_tab = ttk.Frame(self.output_tabs, style="Console.TFrame")
-        serial_tab = ttk.Frame(self.output_tabs, style="Console.TFrame")
-        self.output_tabs.add(console_tab, text="コンソール")
-        self.output_tabs.add(serial_tab, text="シリアルモニター")
+        self._create_panel("console", self.output_tabs)
+        self._create_panel("serial", self.output_tabs)
+        self.vertical_pane.add(self.output_frame, weight=2)
+
+    def _create_panel(self, name, parent):
+        frame = ttk.Frame(parent, style="Console.TFrame")
+        self.panel_frames[name] = frame
+        if parent is self.output_tabs:
+            index = 0 if name == "console" else "end"
+            self.output_tabs.insert(index, frame, text="コンソール" if name == "console" else "シリアルモニター")
+        else:
+            frame.pack(fill="both", expand=True)
+        heading = ttk.Frame(frame, style="Console.TFrame")
+        heading.pack(fill="x")
+        if name == "console":
+            self._build_console_panel(frame, heading)
+        else:
+            self._build_serial_tab(frame, heading)
+        ttk.Button(
+            heading, text="格納" if name in self.panel_windows else "別ウィンドウ",
+            command=lambda: self.dock_panel(name) if name in self.panel_windows else self.float_panel(name),
+        ).pack(side="right", padx=2)
+        ttk.Button(heading, text="A+", width=3, command=lambda: self.change_panel_font(name, 1)).pack(side="right")
+        ttk.Button(heading, text="A-", width=3, command=lambda: self.change_panel_font(name, -1)).pack(side="right")
+        if name in self.panel_windows:
+            ttk.Checkbutton(
+                heading, text="常に手前", variable=self.panel_topmost[name],
+                command=lambda: self.change_topmost(name),
+            ).pack(side="right", padx=4)
+        return frame
+
+    def _build_console_panel(self, parent, heading):
         self.console_label = ttk.Label(
-            console_tab, text="コンソール（この PC で実行）", style="Console.TLabel",
+            heading, text="コンソール（この PC で実行）", style="Console.TLabel",
         )
-        self.console_label.pack(anchor="w", padx=5)
-        self.console = tk.Text(console_tab, height=6, wrap="word", state="disabled")
-        console_scroll = ttk.Scrollbar(console_tab, orient="vertical", command=self.console.yview)
+        self.console_label.pack(side="left", padx=5)
+        body = ttk.Frame(parent, style="Console.TFrame")
+        body.pack(fill="both", expand=True)
+        self.console = tk.Text(body, height=6, wrap="word", state="disabled", font=self.panel_fonts["console"])
+        console_scroll = ttk.Scrollbar(body, orient="vertical", command=self.console.yview)
         self.console.configure(yscrollcommand=console_scroll.set)
         self.console.pack(side="left", fill="both", expand=True)
         console_scroll.pack(side="right", fill="y")
-        self._build_serial_tab(serial_tab)
-        vertical_pane.add(console_frame, weight=2)
 
-    def _build_serial_tab(self, parent):
+    def _build_serial_tab(self, parent, heading):
         settings = ttk.Frame(parent, style="Console.TFrame", padding=(4, 2))
         settings.pack(fill="x")
         ttk.Label(settings, text="通信速度", style="Console.TLabel").pack(side="left")
@@ -187,7 +241,6 @@ class CircuitLabApp(tk.Tk):
         self.serial_disconnect_button.pack(side="left", padx=2)
         self.serial_status = ttk.Label(settings, text="未接続", style="Console.TLabel")
         self.serial_status.pack(side="left", padx=8)
-        self.serial_auto_scroll = tk.BooleanVar(value=True)
         ttk.Checkbutton(
             settings, text="自動スクロール", variable=self.serial_auto_scroll,
         ).pack(side="right", padx=2)
@@ -211,11 +264,168 @@ class CircuitLabApp(tk.Tk):
 
         output_frame = ttk.Frame(parent, style="Console.TFrame")
         output_frame.pack(fill="both", expand=True)
-        self.serial_text = tk.Text(output_frame, height=5, wrap="word", state="disabled")
+        self.serial_text = tk.Text(
+            output_frame, height=5, wrap="word", state="disabled", font=self.panel_fonts["serial"],
+        )
         serial_scroll = ttk.Scrollbar(output_frame, orient="vertical", command=self.serial_text.yview)
         self.serial_text.configure(yscrollcommand=serial_scroll.set)
         self.serial_text.pack(side="left", fill="both", expand=True)
         serial_scroll.pack(side="right", fill="y")
+
+    def _panel_snapshot(self, name):
+        widget = self.console if name == "console" else self.serial_text
+        snapshot = {"text": widget.get("1.0", "end-1c"), "scroll": widget.yview()[0]}
+        if name == "console":
+            snapshot["label"] = self.console_label.cget("text")
+        else:
+            snapshot.update({
+                "baud": self.baud_choice.get(), "ending": self.serial_ending.get(),
+                "input": self.serial_input.get(), "status": self.serial_status.cget("text"),
+                "connect_state": self.serial_connect_button.cget("state"),
+                "disconnect_state": self.serial_disconnect_button.cget("state"),
+                "send_state": self.serial_send_button.cget("state"),
+                "baud_state": self.baud_choice.cget("state"),
+            })
+        return snapshot
+
+    def _restore_panel_view(self, name, snapshot):
+        widget = self.console if name == "console" else self.serial_text
+        widget.configure(state="normal")
+        widget.insert("1.0", snapshot["text"])
+        widget.yview_moveto(snapshot["scroll"])
+        widget.configure(state="disabled")
+        if name == "console":
+            self.console_label.configure(text=snapshot["label"])
+        else:
+            self.baud_choice.set(snapshot["baud"])
+            self.serial_ending.set(snapshot["ending"])
+            self.serial_input.insert(0, snapshot["input"])
+            self.serial_status.configure(text=snapshot["status"])
+            self.serial_connect_button.configure(state=snapshot["connect_state"])
+            self.serial_disconnect_button.configure(state=snapshot["disconnect_state"])
+            self.serial_send_button.configure(state=snapshot["send_state"])
+            self.baud_choice.configure(state=snapshot["baud_state"])
+        self._set_theme(self.settings["theme"], save=False)
+
+    def float_panel(self, name):
+        if name in self.panel_windows:
+            self.panel_windows[name].lift()
+            return
+        snapshot = self._panel_snapshot(name)
+        old = self.panel_frames[name]
+        self.output_tabs.forget(old)
+        old.destroy()
+        window = tk.Toplevel(self)
+        self.panel_windows[name] = window
+        window.title("Circuit Lab - " + ("コンソール" if name == "console" else "シリアルモニター"))
+        window.minsize(320, 200)
+        window.geometry(clamp_geometry(
+            self.panel_layout[name]["geometry"], self.winfo_screenwidth(), self.winfo_screenheight(),
+        ))
+        window.attributes("-topmost", self.panel_topmost[name].get())
+        window.protocol("WM_DELETE_WINDOW", lambda: self.dock_panel(name))
+        window.bind("<Configure>", lambda event: self._schedule_geometry_save(name) if event.widget is window else None)
+        self._create_panel(name, window)
+        self._restore_panel_view(name, snapshot)
+        self.panel_layout[name]["floating"] = True
+        self._save_panel_layout()
+
+    def dock_panel(self, name):
+        window = self.panel_windows.get(name)
+        if window is None:
+            return
+        snapshot = self._panel_snapshot(name)
+        self._remember_window_geometry(name)
+        pending = self._geometry_save_ids.pop(name, None)
+        if pending is not None:
+            self.after_cancel(pending)
+        self.panel_windows.pop(name)
+        window.destroy()
+        self._create_panel(name, self.output_tabs)
+        self._restore_panel_view(name, snapshot)
+        self.panel_layout[name]["floating"] = False
+        if self.panel_layout["collapsed"]:
+            self.toggle_output_panel()
+        self.output_tabs.select(self.panel_frames[name])
+        self._save_panel_layout()
+
+    def _schedule_geometry_save(self, name):
+        pending = self._geometry_save_ids.get(name)
+        if pending is not None:
+            self.after_cancel(pending)
+        self._geometry_save_ids[name] = self.after(500, lambda: self._remember_window_geometry(name))
+
+    def _remember_window_geometry(self, name):
+        self._geometry_save_ids.pop(name, None)
+        window = self.panel_windows.get(name)
+        if window is not None:
+            self.panel_layout[name]["geometry"] = window.wm_geometry()
+            self._save_panel_layout()
+
+    def change_topmost(self, name):
+        enabled = self.panel_topmost[name].get()
+        self.panel_layout[name]["topmost"] = enabled
+        window = self.panel_windows.get(name)
+        if window is not None:
+            window.attributes("-topmost", enabled)
+        self._save_panel_layout()
+
+    def change_panel_font(self, name, change):
+        size = min(24, max(8, self.panel_layout[name]["font_size"] + change))
+        self.panel_layout[name]["font_size"] = size
+        self.panel_fonts[name].configure(size=size)
+        self._save_panel_layout()
+
+    def _remember_panel_height(self, _event=None):
+        if not self.panel_layout["collapsed"] and len(self.vertical_pane.panes()) == 2:
+            height = self.vertical_pane.winfo_height() - self.vertical_pane.sashpos(0)
+            if height >= 100:
+                self.panel_layout["height"] = height
+                self._save_panel_layout()
+
+    def _set_panel_height(self):
+        if len(self.vertical_pane.panes()) == 2:
+            full = self.vertical_pane.winfo_height()
+            height = min(self.panel_layout["height"], max(100, full - 180))
+            self.vertical_pane.sashpos(0, full - height)
+
+    def toggle_output_panel(self):
+        if self.panel_layout["collapsed"]:
+            self.vertical_pane.add(self.output_frame, weight=2)
+            self.panel_layout["collapsed"] = False
+            self.panel_toggle_button.configure(text="下部を隠す")
+            self.after_idle(self._set_panel_height)
+        else:
+            self._remember_panel_height()
+            self.vertical_pane.forget(self.output_frame)
+            self.panel_layout["collapsed"] = True
+            self.panel_toggle_button.configure(text="下部を表示")
+        self._save_panel_layout()
+
+    def _restore_panel_layout(self):
+        self._set_panel_height()
+        for name in ("console", "serial"):
+            if self.panel_layout[name]["floating"]:
+                self.float_panel(name)
+        if self.panel_layout["collapsed"]:
+            self.panel_layout["collapsed"] = False
+            self.toggle_output_panel()
+        self._restoring_layout = False
+
+    def _show_panel(self, name):
+        if name in self.panel_windows:
+            window = self.panel_windows[name]
+            window.deiconify()
+            window.lift()
+        else:
+            if self.panel_layout["collapsed"]:
+                self.toggle_output_panel()
+            self.output_tabs.select(self.panel_frames[name])
+
+    def _save_panel_layout(self):
+        self.settings["panels"] = self.panel_layout
+        if not self._restoring_layout:
+            self._save_settings()
 
     def _build_arduino_panel(self):
         panel = ttk.Frame(self.tree_frame, style="Sidebar.TFrame", padding=(5, 4))
@@ -305,7 +515,7 @@ class CircuitLabApp(tk.Tk):
         self.port_choice.configure(state="disabled")
         self.board_choice.configure(state="disabled")
         self.baud_choice.configure(state="disabled")
-        self.output_tabs.select(1)
+        self._show_panel("serial")
 
     def disconnect_serial(self):
         if not self.serial_monitor.busy:
@@ -751,8 +961,24 @@ class CircuitLabApp(tk.Tk):
         return True
 
     def _write_console(self, message):
+        if len(message) > 100_000:
+            message = message[-100_000:]
         self.console.configure(state="normal")
         self.console.insert("end", message)
+        self.console_log_chars += len(message)
+        self.console_log_lines += message.count("\n")
+        if self.console_log_lines > 2_000:
+            end = f"{self.console_log_lines - 1_500 + 1}.0"
+            removed = self.console.get("1.0", end)
+            self.console.delete("1.0", end)
+            self.console_log_chars -= len(removed)
+            self.console_log_lines -= removed.count("\n")
+        if self.console_log_chars > 100_000:
+            remove = self.console_log_chars - 80_000
+            removed = self.console.get("1.0", f"1.0+{remove}c")
+            self.console.delete("1.0", f"1.0+{remove}c")
+            self.console_log_chars -= len(removed)
+            self.console_log_lines -= removed.count("\n")
         self.console.see("end")
         self.console.configure(state="disabled")
 
@@ -780,6 +1006,8 @@ class CircuitLabApp(tk.Tk):
         self.console.configure(state="normal")
         self.console.delete("1.0", "end")
         self.console.configure(state="disabled")
+        self.console_log_chars = 0
+        self.console_log_lines = 0
         self._write_console(f"実行: {self.path.name}\n")
         self.run_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
@@ -840,6 +1068,8 @@ class CircuitLabApp(tk.Tk):
         self.console.configure(state="normal")
         self.console.delete("1.0", "end")
         self.console.configure(state="disabled")
+        self.console_log_chars = 0
+        self.console_log_lines = 0
         action_name = "コンパイル" if action == "compile" else "書き込み"
         self._write_console(f"{action_name}: {self.path.name} / {board.name} ({board.fqbn})\n")
         if action == "upload":
@@ -925,6 +1155,10 @@ class CircuitLabApp(tk.Tk):
     def _close(self):
         if not self._confirm_discard():
             return
+        self._remember_panel_height()
+        for name in tuple(self.panel_windows):
+            self._remember_window_geometry(name)
+        self._save_panel_layout()
         self.runner.stop()
         self.arduino_runner.stop()
         self.serial_monitor.disconnect()

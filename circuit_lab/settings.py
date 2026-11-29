@@ -4,6 +4,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from circuit_lab.panel_layout import normalize_panel_layout
+
 
 DEFAULT_SETTINGS = {"theme": "dark", "last_project": None}
 
@@ -26,10 +28,13 @@ def load_settings(path=None):
         return DEFAULT_SETTINGS.copy()
     theme = data.get("theme")
     last_project = data.get("last_project")
-    return {
+    result = {
         "theme": theme if theme in ("light", "dark") else "dark",
         "last_project": last_project if isinstance(last_project, str) else None,
     }
+    if "panels" in data:
+        result["panels"] = normalize_panel_layout(data["panels"])
+    return result
 
 
 def save_settings(settings, path=None):
