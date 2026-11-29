@@ -40,6 +40,46 @@ class PanelSettingsTests(unittest.TestCase):
 
 
 class PanelTransitionTests(unittest.TestCase):
+    def test_first_tabs_and_reverse_redocking_keep_order(self):
+        class NotebookStub:
+            def __init__(self):
+                self.children = []
+
+            def add(self, child, **_options):
+                self.children.append(child)
+
+            def tabs(self):
+                return tuple(self.children)
+
+            def insert(self, index, child):
+                if child not in self.children:
+                    raise IndexError("Slave index 0 out of bounds")
+                self.children.remove(child)
+                self.children.insert(index, child)
+
+            def forget(self, child):
+                self.children.remove(child)
+
+        notebook = NotebookStub()
+        fake = SimpleNamespace(
+            output_tabs=notebook, panel_frames={}, panel_windows={},
+            _build_console_panel=Mock(), _build_serial_tab=Mock(),
+        )
+        with patch("circuit_lab.app.ttk.Frame", side_effect=lambda *_a, **_k: Mock()):
+            with patch("circuit_lab.app.ttk.Button", side_effect=lambda *_a, **_k: Mock()):
+                CircuitLabApp._create_panel(fake, "console", notebook)
+                CircuitLabApp._create_panel(fake, "serial", notebook)
+                self.assertEqual(
+                    notebook.tabs(), (fake.panel_frames["console"], fake.panel_frames["serial"]),
+                )
+                notebook.forget(fake.panel_frames["console"])
+                notebook.forget(fake.panel_frames["serial"])
+                CircuitLabApp._create_panel(fake, "serial", notebook)
+                CircuitLabApp._create_panel(fake, "console", notebook)
+        self.assertEqual(
+            notebook.tabs(), (fake.panel_frames["console"], fake.panel_frames["serial"]),
+        )
+
     def test_console_text_is_restored_once(self):
         old_text = Mock()
         old_text.get.return_value = "first\nsecond\n"

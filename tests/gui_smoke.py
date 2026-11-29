@@ -18,14 +18,20 @@ def main():
                 app.update()
                 app._write_console("console smoke\n")
                 app._append_serial("serial smoke\n")
+                assert [app.output_tabs.tab(tab, "text") for tab in app.output_tabs.tabs()] == [
+                    "コンソール", "シリアルモニター",
+                ]
                 app.float_panel("console")
                 app.float_panel("serial")
                 app.update()
                 assert len(app.panel_windows) == 2
                 assert "console smoke" in app.console.get("1.0", "end")
                 assert "serial smoke" in app.serial_text.get("1.0", "end")
-                app.dock_panel("console")
                 app.dock_panel("serial")
+                app.dock_panel("console")
+                assert [app.output_tabs.tab(tab, "text") for tab in app.output_tabs.tabs()] == [
+                    "コンソール", "シリアルモニター",
+                ]
                 app.toggle_output_panel()
                 app.toggle_output_panel()
                 app.update()

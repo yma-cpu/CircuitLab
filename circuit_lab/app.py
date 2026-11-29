@@ -186,8 +186,11 @@ class CircuitLabApp(tk.Tk):
         frame = ttk.Frame(parent, style="Console.TFrame")
         self.panel_frames[name] = frame
         if parent is self.output_tabs:
-            index = 0 if name == "console" else "end"
-            self.output_tabs.insert(index, frame, text="コンソール" if name == "console" else "シリアルモニター")
+            self.output_tabs.add(
+                frame, text="コンソール" if name == "console" else "シリアルモニター",
+            )
+            if name == "console" and len(self.output_tabs.tabs()) > 1:
+                self.output_tabs.insert(0, frame)
         else:
             frame.pack(fill="both", expand=True)
         heading = ttk.Frame(frame, style="Console.TFrame")
