@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from circuit_lab.app import CircuitLabApp
 from circuit_lab.panel_layout import default_panel_layout
+from circuit_lab.pi_targets import validate_target
 from circuit_lab.theme import THEMES
 
 
@@ -17,6 +18,24 @@ def main():
             app = CircuitLabApp()
             try:
                 app.update()
+                app.pi_targets.append(validate_target(
+                    "作業用Pi", "pi.local", 22, "maker", "", "/home/maker/CircuitLab",
+                ))
+                app._update_pi_choices()
+                app.target.set("Raspberry Pi")
+                app._on_target_changed()
+                app.update()
+                assert app.mode == "pi"
+                assert app.pi_panel.winfo_manager() == "pack"
+                assert not app.run_button.winfo_manager()
+                assert "作業用Pi" in app.target_label.cget("text")
+                app.target.set("Arduino")
+                app._on_target_changed()
+                assert app.arduino_panel.winfo_manager() == "pack"
+                app.target.set("このPC（Python）")
+                app._on_target_changed()
+                assert app.mode == "python"
+                assert app.run_button.winfo_manager() == "pack"
                 app._write_console("console smoke\n")
                 app._append_serial("serial smoke\n")
                 app.serial_status.configure(text="接続中: テスト", style="Connected.Console.TLabel")

@@ -1,4 +1,4 @@
-# Circuit Lab Ver.0.3.6
+# Circuit Lab Ver.0.4.1
 
 Raspberry Pi と Arduino 向け電子工作を学ぶための、軽量な日本語エディタです。
 
@@ -15,7 +15,8 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 ## 使い方
 
 - 「新規」「開く」「保存」で UTF-8 のテキストファイルを編集できます。
-- 対象機器が「Raspberry Pi」のときは Python モードです。`.py` ファイルを保存し、「Python を実行」でこの PC の Python 3.12 を実行します。Raspberry Pi への転送・実行は未実装です。
+- 対象機器が「このPC（Python）」のときは、`.py` ファイルをこのPCの Python 3.12 で実行します。
+- 対象機器が「Raspberry Pi」のときは、左側でSSH接続先を登録・編集・削除し、「接続確認」で機器情報を取得できます。`.py` の編集・保存もできます。Piへの転送と遠隔実行は次期版以降の予定です。接続確認後にSSH接続は維持されません。画面の「最終確認: 成功」は最後の確認結果です。「切断/解除」でその表示を消します。確認中は「中断」でSSH処理を止められます。
 - 対象機器が「Arduino」のときは Arduino モードです。`.ino` ファイルを保存し、「コンパイル」「書込」を使います。`.ino` を開くと Arduino モードに切り替わります。
 - Python と Arduino/C++ のキーワード、文字列、コメントが色分けされます。
 - Arduino の新規保存では、例えば `Blink.ino` を選ぶと、確認後に `Blink/Blink.ino` として保存します。既存の `.ino` を使う場合も、フォルダ名とメインファイル名を一致させてください。
@@ -38,11 +39,21 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 - 編集欄は方眼のない文字表示です。行番号は引き続き使えます。
 - SVG デザイン案を参考にしたダークテーマを初期値とし、「表示」メニューでライト、ダーク、サイバーパンクを切り替えられます。サイバーパンクは暗い工業端末を意識した配色で、独立ウィンドウにも適用されます。選択したテーマと最後に開いたプロジェクトは次回起動時にも引き継がれます。
 - Arduino CLI がなくても Python 編集・実行は使えます。Arduino CLI と Core は自動では導入しません。Core が見つからない場合はコンソールの案内を参照してください。
+- OpenSSH クライアントがなくても、このPCのPythonとArduinoの機能は使えます。Piへの接続確認にはOSの `ssh` コマンド、Pi側には有効なSSHサービスと `python3` が必要です。パスワードや秘密鍵本体は設定ファイルへ保存しません。秘密鍵を選ぶ場合は、その**参照先のパス**だけを保存します。
 - Arduino 接続の確認で JSON の読み取りに問題があった場合は、下部コンソールにコマンド名・問題の項目を表示します。ボード定義一覧の取得だけが失敗しても、検出済みポートと候補 FQBN は表示します。
 
 Arduino CLI は別途インストールが必要です。Circuit Lab は自動でインストールやボード用コアの取得を行いません。導入方法は [Arduino CLI 公式案内](https://arduino.github.io/arduino-cli/latest/installation/) を参照してください。
 
 設定ファイルは macOS では `~/Library/Application Support/CircuitLab/settings.json`、Linux では `${XDG_CONFIG_HOME:-~/.config}/CircuitLab/settings.json` に保存します。設定が壊れていた場合は初期値で起動します。
+
+## Raspberry Piの初回SSH設定
+
+1. Raspberry Pi側で一般ユーザーを作成し、SSHを有効にします。Raspberry Pi Imagerの設定画面などでSSHを有効化できます。Piが接続可能なネットワークにあることを確認してください。Circuit Labはポートを開放しません。
+2. 手元のPCに鍵がなければ、端末で `ssh-keygen -t ed25519 -f ~/.ssh/circuitlab_pi` を実行します。**秘密鍵** `~/.ssh/circuitlab_pi` はPCから移さず、**公開鍵** `~/.ssh/circuitlab_pi.pub` の内容をPiの対象ユーザーの `~/.ssh/authorized_keys` に登録します。Pi側では `~/.ssh` を権限700、`authorized_keys` を権限600にします。鍵にパスフレーズを設定した場合は、手元のSSHエージェントで鍵を使えるようにしてください。アプリはパスフレーズを入力・保存しません。
+3. Piの端末で `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` を実行し、ホスト鍵の指紋を確認します。手元のPCで `ssh -i ~/.ssh/circuitlab_pi -p 22 ユーザー名@ホスト名` を初めて実行し、表示された指紋とPi側の指紋を照合します。一致した場合だけ `yes` と入力します。鍵が変わった警告が出た場合は、Pi側で原因と新しい指紋を確認するまで接続しないでください。
+4. Circuit Labの「Raspberry Pi」モードで接続先を登録します。SSHポートは通常 `22`、秘密鍵の参照先には `~/.ssh/circuitlab_pi`、遠隔基本フォルダには例として `/home/ユーザー名/CircuitLab` を指定します。「接続確認」を押すと、ホスト名、OS、CPU、Python、ログインユーザー、ホームディレクトリがコンソールに表示されます。初回のホスト鍵登録はアプリ内では自動実行しません。
+
+SSH確認は公開鍵認証のみを試し、ホスト鍵検証を必須にします。認証失敗、未登録のホスト鍵、鍵の変更、通信切断、時間切れは画面に日本語で表示します。
 
 ## テスト
 
@@ -71,13 +82,17 @@ python3.12 tests/gui_smoke.py
 - `circuit_lab/sketch.py`: ファイル形式と Arduino スケッチ名の確認
 - `circuit_lab/project.py`: プロジェクトフォルダのファイル一覧
 - `circuit_lab/settings.py`: 設定の読み書き
+- `circuit_lab/pi_targets.py`: Pi接続先の入力検証と複数件の保存形式
+- `circuit_lab/pi_dialog.py`: Pi接続先の登録・編集画面
+- `circuit_lab/ssh_probe.py`: OpenSSHによる一回限りの接続確認と機器情報取得
 - `circuit_lab/theme.py`: ライト・ダーク・サイバーパンクの共通配色と部品スタイル
 - `examples/Blink/Blink.ino`: LED 点滅のサンプル
 - `examples/SerialHello/SerialHello.ino`: シリアル通信のサンプル
 - `docs/benchmark.md`: 実機性能と動作の記録
 - `docs/releases/v0.3.4.md`: シリアルモニター追加時の変更と検証状況
 - `docs/releases/v0.3.5.md`: パネル表示の変更と検証状況
-- `docs/releases/v0.3.6.md`: 今回の変更、テスト、実機確認項目
+- `docs/releases/v0.3.6.md`: 前版の変更、テスト、実機確認項目
+- `docs/releases/v0.4.1.md`: SSH基盤の変更と実機確認項目
 - `docs/roadmap.md`: Ver.0.4 に向けた責務と段階的な開発案
 - `docs/module-design.md`: 将来のモジュール管理方針
 - `docs/design/ui-guidelines.md`: SVG に基づく UI 設計方針
@@ -85,4 +100,6 @@ python3.12 tests/gui_smoke.py
 
 ## 今後の予定
 
-ノード編集とコード生成、JSON モジュール、SSH、シミュレーション、チュートリアル、外部 AI 連携は未実装です。
+Piへのファイル転送・遠隔実行・遠隔停止、GPIO制御、リアルタイムグラフ、ノード編集とコード生成、JSONモジュール、シミュレーション、チュートリアル、外部AI連携は未実装です。
+
+Raspberry Pi対応を進めた後のコードアシスト計画は [開発ロードマップ](docs/roadmap.md) と [コードアシスト設計案](docs/code-assist-design.md) に記録しています。コードアシスト機能は現行版にはまだありません。

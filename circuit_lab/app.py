@@ -11,9 +11,12 @@ from circuit_lab.editor import CodeEditor
 from circuit_lab.execution import ExecutionManager
 from circuit_lab.project import Project, create_project
 from circuit_lab.panel_layout import clamp_geometry, normalize_panel_layout
+from circuit_lab.pi_dialog import PiTargetDialog
+from circuit_lab.pi_targets import targets_from_settings
 from circuit_lab.settings import load_settings, save_settings
 from circuit_lab.serial_monitor import BAUD_RATES, SerialMonitor
 from circuit_lab.sketch import file_mode, sketch_folder, sketch_save_path
+from circuit_lab.ssh_probe import SshProbe
 from circuit_lab.syntax import highlight_text
 from circuit_lab.theme import THEMES, apply_theme
 
@@ -25,6 +28,11 @@ class CircuitLabApp(tk.Tk):
         self.dirty = False
         self.project = None
         self.settings = load_settings()
+        self.pi_targets = targets_from_settings(self.settings.get("pi_targets", []))
+        self.pi_probe = SshProbe()
+        self.pi_request_id = None
+        self.pi_cancel_requested = False
+        self.pi_last_verified = None
         self.panel_layout = normalize_panel_layout(self.settings.get("panels"))
         self._restoring_layout = True
         self.panel_frames = {}
@@ -69,6 +77,7 @@ class CircuitLabApp(tk.Tk):
         self.minsize(800, 500)
         self._build_menu()
         self._build_layout()
+        self._on_target_changed()
         self._set_theme(self.settings["theme"], save=False)
         self.after_idle(self._restore_panel_layout)
         if self.settings["last_project"]:
@@ -121,7 +130,7 @@ class CircuitLabApp(tk.Tk):
         header.pack(fill="x")
         ttk.Label(header, text="Circuit Lab", style="Brand.TLabel").pack(side="left")
         self.target = ttk.Combobox(
-            header, values=("Raspberry Pi", "Arduino"), state="readonly", width=17,
+            header, values=("このPC（Python）", "Arduino", "Raspberry Pi"), state="readonly", width=17,
         )
         self.target.current(0)
         self.target.pack(side="right", padx=(4, 0))
@@ -172,6 +181,7 @@ class CircuitLabApp(tk.Tk):
         self.tree.bind("<<TreeviewOpen>>", self._on_tree_open)
         self.tree.bind("<Double-1>", self._on_tree_double_click)
         self._build_arduino_panel()
+        self._build_pi_panel()
         horizontal_pane.add(self.tree_frame, weight=1)
         self.editor = CodeEditor(horizontal_pane)
         horizontal_pane.add(self.editor, weight=4)
@@ -436,6 +446,7 @@ class CircuitLabApp(tk.Tk):
 
     def _build_arduino_panel(self):
         panel = ttk.Frame(self.tree_frame, style="Sidebar.TFrame", padding=(5, 4))
+        self.arduino_panel = panel
         panel.pack(fill="x")
         heading = ttk.Frame(panel, style="Sidebar.TFrame")
         heading.pack(fill="x")
@@ -455,11 +466,51 @@ class CircuitLabApp(tk.Tk):
         self.board_choice.pack(fill="x")
         self.board_choice.bind("<<ComboboxSelected>>", self._update_target_label)
 
+    def _build_pi_panel(self):
+        panel = ttk.Frame(self.tree_frame, style="Sidebar.TFrame", padding=(5, 4))
+        self.pi_panel = panel
+        panel.pack(fill="x")
+        ttk.Label(panel, text="Raspberry Pi 接続先", style="Sidebar.TLabel").pack(anchor="w")
+        self.pi_choice = ttk.Combobox(panel, state="readonly", width=22)
+        self.pi_choice.pack(fill="x", pady=3)
+        self.pi_choice.bind("<<ComboboxSelected>>", self._on_pi_selected)
+        row = ttk.Frame(panel, style="Sidebar.TFrame")
+        row.pack(fill="x")
+        self.pi_add_button = ttk.Button(row, text="登録", command=self.add_pi_target)
+        self.pi_add_button.pack(side="left")
+        self.pi_edit_button = ttk.Button(row, text="編集", command=self.edit_pi_target)
+        self.pi_edit_button.pack(side="left", padx=2)
+        self.pi_delete_button = ttk.Button(row, text="削除", command=self.delete_pi_target)
+        self.pi_delete_button.pack(side="left")
+        row = ttk.Frame(panel, style="Sidebar.TFrame")
+        row.pack(fill="x", pady=(4, 0))
+        self.pi_check_button = ttk.Button(row, text="接続確認", command=self.check_pi_target)
+        self.pi_check_button.pack(side="left")
+        self.pi_disconnect_button = ttk.Button(row, text="切断", command=self.disconnect_pi)
+        self.pi_disconnect_button.pack(side="left", padx=2)
+        self.pi_status = ttk.Label(
+            panel, text="接続確認前", style="Sidebar.TLabel", wraplength=210,
+        )
+        self.pi_status.pack(fill="x", pady=(4, 0))
+        ttk.Button(panel, text="初回接続の案内", command=self.show_pi_first_connection).pack(anchor="w", pady=(3, 0))
+        self._update_pi_choices()
+        panel.pack_forget()
+
     @property
     def mode(self):
-        return "arduino" if self.target.get() == "Arduino" else "python"
+        selected = self.target.get()
+        return "arduino" if selected == "Arduino" else "pi" if selected == "Raspberry Pi" else "python"
 
     def _on_target_changed(self, _event=None):
+        if self.mode == "arduino":
+            self.pi_panel.pack_forget()
+            self.arduino_panel.pack(fill="x")
+        elif self.mode == "pi":
+            self.arduino_panel.pack_forget()
+            self.pi_panel.pack(fill="x")
+        else:
+            self.arduino_panel.pack_forget()
+            self.pi_panel.pack_forget()
         if self.mode == "arduino":
             self.stop_button.configure(text="CLI処理停止")
             self.run_button.pack_forget()
@@ -467,13 +518,21 @@ class CircuitLabApp(tk.Tk):
             self.upload_button.pack(side="left", padx=2)
             if not self.serial_monitor.busy and self.active_run_id is None:
                 self.serial_connect_button.configure(state="normal")
-        else:
+        elif self.mode == "python":
             self.stop_button.configure(text="停止")
             if self.serial_monitor.busy:
                 self.disconnect_serial()
             self.compile_button.pack_forget()
             self.upload_button.pack_forget()
             self.run_button.pack(side="left", padx=2)
+            self.serial_connect_button.configure(state="disabled")
+        else:
+            if self.serial_monitor.busy:
+                self.disconnect_serial()
+            self.run_button.pack_forget()
+            self.compile_button.pack_forget()
+            self.upload_button.pack_forget()
+            self.stop_button.configure(state="disabled")
             self.serial_connect_button.configure(state="disabled")
         self._update_target_label()
         self._refresh_highlight()
@@ -486,6 +545,11 @@ class CircuitLabApp(tk.Tk):
             port_name = port.address if port else "ポート未選択"
             self.target_label.configure(text=f"実行先: {board_name} / {port_name}")
             self.console_label.configure(text="コンソール（Arduino CLI）")
+        elif self.mode == "pi":
+            target = self._selected_pi_target()
+            name = target.name if target else "未選択"
+            self.target_label.configure(text=f"接続先: {name}")
+            self.console_label.configure(text="コンソール（Raspberry Pi 接続確認）")
         else:
             self.target_label.configure(text="実行先: この PC")
             self.console_label.configure(text="コンソール（この PC で実行）")
@@ -497,6 +561,142 @@ class CircuitLabApp(tk.Tk):
     def _selected_board(self):
         index = self.board_choice.current()
         return self.available_boards[index] if 0 <= index < len(self.available_boards) else None
+
+    def _selected_pi_target(self):
+        index = self.pi_choice.current()
+        return self.pi_targets[index] if 0 <= index < len(self.pi_targets) else None
+
+    def _update_pi_choices(self, selected_id=None):
+        self.pi_choice.configure(values=[target.name for target in self.pi_targets])
+        index = next((
+            index for index, target in enumerate(self.pi_targets) if target.id == selected_id
+        ), 0 if self.pi_targets else -1)
+        if index >= 0:
+            self.pi_choice.current(index)
+        else:
+            self.pi_choice.set("")
+        state = "normal" if self.pi_targets else "disabled"
+        for button in (self.pi_edit_button, self.pi_delete_button, self.pi_check_button):
+            button.configure(state=state)
+        if hasattr(self, "console_label"):
+            self._on_pi_selected()
+
+    def _on_pi_selected(self, _event=None):
+        self.pi_last_verified = None
+        self.pi_status.configure(text="接続確認前", style="Sidebar.TLabel")
+        self.pi_disconnect_button.configure(state="disabled", text="切断")
+        self._update_target_label()
+
+    def _save_pi_targets(self):
+        self.settings["pi_targets"] = [target.to_dict() for target in self.pi_targets]
+        self._save_settings()
+
+    def add_pi_target(self):
+        target = PiTargetDialog(self).result
+        if target is None:
+            return
+        self.pi_targets.append(target)
+        self._update_pi_choices(target.id)
+        self._save_pi_targets()
+
+    def edit_pi_target(self):
+        old = self._selected_pi_target()
+        if old is None or self.pi_probe.busy:
+            return
+        target = PiTargetDialog(self, old).result
+        if target is None:
+            return
+        index = self.pi_targets.index(old)
+        self.pi_targets[index] = target
+        self._update_pi_choices(target.id)
+        self._save_pi_targets()
+
+    def delete_pi_target(self):
+        target = self._selected_pi_target()
+        if target is None or self.pi_probe.busy:
+            return
+        if not messagebox.askyesno("接続先の削除", f"{target.name} を登録一覧から削除しますか？", parent=self):
+            return
+        self.pi_targets.remove(target)
+        self._update_pi_choices()
+        self._save_pi_targets()
+
+    def show_pi_first_connection(self):
+        messagebox.showinfo(
+            "初回接続の案内",
+            "最初にRaspberry Pi側でSSHを有効にし、公開鍵を登録してください。"
+            "Pi側でホスト鍵の指紋を確認し、手元の端末からSSHで一度接続します。"
+            "表示された指紋がPi側と一致した場合だけ登録してください。"
+            "Circuit Labはホスト鍵検証を無効にしません。詳しくはREADMEを参照してください。",
+            parent=self,
+        )
+
+    def check_pi_target(self):
+        target = self._selected_pi_target()
+        if self.mode != "pi" or target is None or self.pi_probe.busy:
+            return
+        try:
+            self.pi_request_id = self.pi_probe.start(target)
+        except (RuntimeError, ValueError) as error:
+            self.pi_status.configure(text=str(error), style="Warning.Sidebar.TLabel")
+            return
+        self.pi_last_verified = None
+        self.pi_cancel_requested = False
+        self.pi_status.configure(text="SSH接続を確認中...", style="Sidebar.TLabel")
+        self.pi_check_button.configure(state="disabled")
+        self.pi_choice.configure(state="disabled")
+        self.pi_add_button.configure(state="disabled")
+        self.pi_edit_button.configure(state="disabled")
+        self.pi_delete_button.configure(state="disabled")
+        self.pi_disconnect_button.configure(state="normal", text="中断")
+        self.target.configure(state="disabled")
+
+    def disconnect_pi(self):
+        if self.pi_request_id is not None:
+            self.pi_cancel_requested = True
+            self.pi_probe.cancel()
+            self.pi_status.configure(text="接続確認を中断中...", style="Sidebar.TLabel")
+            return
+        self.pi_last_verified = None
+        self.pi_status.configure(text="確認結果を解除しました", style="Sidebar.TLabel")
+        self.pi_disconnect_button.configure(state="disabled", text="切断")
+
+    def _drain_pi_events(self):
+        try:
+            while True:
+                request_id, kind, message, info = self.pi_probe.events.get_nowait()
+                if request_id != self.pi_request_id:
+                    continue
+                if self.pi_cancel_requested:
+                    kind, message, info = "cancelled", "接続確認を中断しました。", None
+                self.pi_cancel_requested = False
+                self.pi_request_id = None
+                self.target.configure(state="readonly")
+                self.pi_choice.configure(state="readonly")
+                self.pi_add_button.configure(state="normal")
+                enabled = "normal" if self.pi_targets else "disabled"
+                for button in (self.pi_edit_button, self.pi_delete_button, self.pi_check_button):
+                    button.configure(state=enabled)
+                self.pi_last_verified = info if kind == "verified" else None
+                self.pi_disconnect_button.configure(
+                    state="normal" if info else "disabled", text="切断/解除" if info else "切断",
+                )
+                if info:
+                    self.pi_status.configure(text="最終確認: 成功（持続接続なし）", style="Connected.Sidebar.TLabel")
+                    self._write_console(
+                        "[Raspberry Pi] 接続確認に成功しました（接続は維持していません）。\n"
+                        + "\n".join(f"{label}: {info[key]}" for label, key in (
+                            ("ホスト名", "hostname"), ("OS", "os"), ("CPU", "arch"),
+                            ("Python", "python"), ("ログインユーザー", "user"),
+                            ("ホームディレクトリ", "home"),
+                        )) + "\n"
+                    )
+                else:
+                    style = "Sidebar.TLabel" if kind == "cancelled" else "Warning.Sidebar.TLabel"
+                    self.pi_status.configure(text=message, style=style)
+                    self._write_console(f"[Raspberry Pi] {message}\n")
+        except queue.Empty:
+            pass
 
     def connect_serial(self):
         if self.mode != "arduino" or self.active_run_id is not None or self.arduino_busy:
@@ -842,7 +1042,7 @@ class CircuitLabApp(tk.Tk):
 
     def _refresh_highlight(self):
         self._highlight_id = None
-        language = file_mode(self.path) if self.path else self.mode
+        language = file_mode(self.path) if self.path else "python" if self.mode == "pi" else self.mode
         if language in ("python", "arduino"):
             highlight_text(self.editor.text, THEMES[self.settings["theme"]], language)
         else:
@@ -911,14 +1111,15 @@ class CircuitLabApp(tk.Tk):
         self.path = path
         language = file_mode(path)
         if language:
-            self.target.set("Arduino" if language == "arduino" else "Raspberry Pi")
+            self.target.set("Arduino" if language == "arduino" else "Raspberry Pi" if self.mode == "pi" else "このPC（Python）")
             self._on_target_changed()
         self._replace_text(content)
 
     def save_file(self):
         if self.active_run_mode == "arduino" or getattr(self, "serial_upload_pending", False):
             return False
-        if self.path is None or file_mode(self.path) != self.mode:
+        expected_mode = "arduino" if self.mode == "arduino" else "python"
+        if self.path is None or file_mode(self.path) != expected_mode:
             return self.save_as()
         try:
             self.path.write_text(self.editor.text.get("1.0", "end-1c"), encoding="utf-8")
@@ -1172,6 +1373,7 @@ class CircuitLabApp(tk.Tk):
             pass
         self._drain_serial_events()
         self._drain_arduino_events()
+        self._drain_pi_events()
         self.after(50, self._drain_runner_events)
 
     def _close(self):
@@ -1185,3 +1387,4 @@ class CircuitLabApp(tk.Tk):
         self.runner.shutdown()
         self.arduino_runner.shutdown()
         self.serial_monitor.shutdown()
+        self.pi_probe.shutdown()

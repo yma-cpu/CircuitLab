@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 from circuit_lab.panel_layout import normalize_panel_layout
+from circuit_lab.pi_targets import targets_from_settings
 
 
 DEFAULT_SETTINGS = {"theme": "dark", "last_project": None}
@@ -34,6 +35,8 @@ def load_settings(path=None):
     }
     if "panels" in data:
         result["panels"] = normalize_panel_layout(data["panels"])
+    if "pi_targets" in data:
+        result["pi_targets"] = [target.to_dict() for target in targets_from_settings(data["pi_targets"])]
     return result
 
 
