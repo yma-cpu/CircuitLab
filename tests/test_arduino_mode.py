@@ -14,6 +14,8 @@ class ArduinoModeTests(unittest.TestCase):
         fake = SimpleNamespace(
             mode="arduino", run_button=Mock(), compile_button=Mock(),
             upload_button=Mock(), _update_target_label=Mock(), _refresh_highlight=Mock(),
+            serial_monitor=SimpleNamespace(busy=False), active_run_id=None,
+            serial_connect_button=Mock(),
         )
         CircuitLabApp._on_target_changed(fake)
         fake.run_button.pack_forget.assert_called_once()
@@ -77,7 +79,7 @@ class ArduinoModeTests(unittest.TestCase):
     def test_arduino_run_refuses_python_file(self):
         fake = SimpleNamespace(
             mode="arduino", active_run_id=None, arduino_busy=False,
-            path=Path("demo.py"),
+            path=Path("demo.py"), serial_upload_pending=False,
         )
         with patch("circuit_lab.app.messagebox.showinfo") as info:
             CircuitLabApp._start_arduino(fake, "compile")

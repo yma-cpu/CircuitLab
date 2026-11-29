@@ -1,4 +1,4 @@
-# Circuit Lab Ver.0.3.2
+# Circuit Lab Ver.0.3.4
 
 Raspberry Pi と Arduino 向け電子工作を学ぶための、軽量な日本語エディタです。
 
@@ -22,6 +22,11 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 - `examples/Blink/Blink.ino` に Arduino Uno の内蔵 LED を点滅させる例があります。編集する際は自分のプロジェクトに「名前を付けて保存」してください。
 - Arduino モードでは左の「Arduino 接続」→「更新」で機器を確認し、ボード / FQBN とポートを選んでください。接続されていない状態でも、ボード定義があればコンパイルを試せます。書込にはポートが必要です。
 - 「書込」は現在の内容を保存し、再コンパイルしてから、同じビルド結果を書き込みます。コンパイルに失敗した場合は書き込みません。
+- 下部の「シリアルモニター」タブでは、Arduino モードでポートとボードを選び、通信速度を選択して「接続」を押します。受信した文字は時刻付きで表示されます。`Serial.begin(9600);` の場合は通信速度も `9600` を選びます。
+- 送信欄に文字を入力し、「送信」または Enter キーで送ります。改行コードは「なし」「LF」「CR」「CRLF」から選べます。送信文字は UTF-8 で送り、1 回の上限は 4,096 バイトです。
+- 「自動スクロール」を外すと表示位置を維持できます。「ログ消去」は画面の表示だけを消します。「切断」で通信を終えます。
+- シリアルモニター接続中に「書込」を押すと、先にモニターを切断してから書き込みます。USB が外れるなどして通信が終わった場合は状態欄を確認し、必要なら左側の「更新」を押してください。
+- `examples/SerialHello/SerialHello.ino` は受信文字を返し、1 秒ごとにメッセージを送る確認用の例です。自分のプロジェクトに保存して書き込み、通信速度 `9600` で接続すると動作を確認できます。
 - `.py` を Arduino として、または `.ino` を Python として実行することはできません。
 - 実行結果とエラーは下部のコンソールに表示されます。「停止」で実行中の処理を終了できます。
 - 「プロジェクト」→「フォルダを開く」でフォルダ内のファイルを左側に表示できます。フォルダの内容が変わったら「更新」を押してください。プロジェクトを開かなくても従来どおり単一ファイルを編集できます。
@@ -51,17 +56,19 @@ python3.12 -m unittest discover -s tests -v
 - `circuit_lab/execution.py`: 実行先の内部管理
 - `circuit_lab/arduino_cli.py`: Arduino CLI の確認、機器・FQBN の取得と JSON 解析
 - `circuit_lab/arduino_runner.py`: Arduino CLI の非同期コンパイル・書込・停止
+- `circuit_lab/serial_monitor.py`: シリアル通信の接続・送受信・切断と受信イベントの上限
 - `circuit_lab/sketch.py`: ファイル形式と Arduino スケッチ名の確認
 - `circuit_lab/project.py`: プロジェクトフォルダのファイル一覧
 - `circuit_lab/settings.py`: 設定の読み書き
 - `circuit_lab/theme.py`: ライト・ダークテーマ
 - `examples/Blink/Blink.ino`: LED 点滅のサンプル
-- `docs/benchmark.md`: Ver.0.1 と Ver.0.2 の実機性能記録
-- `docs/releases/v0.3.2.md`: 今回の変更と検証状況
+- `examples/SerialHello/SerialHello.ino`: シリアル通信のサンプル
+- `docs/benchmark.md`: 実機性能と動作の記録
+- `docs/releases/v0.3.4.md`: 今回の変更と検証状況
 - `docs/module-design.md`: 将来のモジュール管理方針
 - `docs/design/ui-guidelines.md`: SVG に基づく UI 設計方針
 - `tests/`: 画面を開かずに確認できる処理のテスト
 
 ## 今後の予定
 
-ノード編集とコード生成、JSON モジュール、SSH、シリアルモニター、シミュレーション、チュートリアル、外部 AI 連携は未実装です。
+ノード編集とコード生成、JSON モジュール、SSH、シミュレーション、チュートリアル、外部 AI 連携は未実装です。

@@ -43,7 +43,7 @@ THEMES = {
 }
 
 
-def apply_theme(root, editor, console, tree, theme_name):
+def apply_theme(root, editor, console, tree, theme_name, serial_text=None):
     colors = THEMES[theme_name]
     style = ttk.Style(root)
     style.theme_use("clam")
@@ -61,6 +61,25 @@ def apply_theme(root, editor, console, tree, theme_name):
     style.configure("TButton", background=colors["button_background"], foreground=colors["foreground"], padding=(8, 3))
     style.map("TButton", background=[("active", colors["accent"])])
     style.configure("TPanedwindow", background=colors["background"])
+    style.configure("TNotebook", background=colors["console_background"], borderwidth=0)
+    style.configure(
+        "TNotebook.Tab", background=colors["button_background"],
+        foreground=colors["foreground"], padding=(8, 3),
+    )
+    style.map(
+        "TNotebook.Tab",
+        background=[("selected", colors["console_background"])],
+        foreground=[("selected", colors["foreground"])],
+    )
+    style.configure(
+        "TCheckbutton", background=colors["console_background"],
+        foreground=colors["foreground"],
+    )
+    style.map("TCheckbutton", background=[("active", colors["console_background"])])
+    style.configure(
+        "TEntry", fieldbackground=colors["button_background"],
+        foreground=colors["foreground"], insertcolor=colors["foreground"],
+    )
     style.configure("Treeview", background=colors["sidebar_background"], foreground=colors["foreground"], fieldbackground=colors["sidebar_background"])
     style.map("Treeview", background=[("selected", colors["selection"])], foreground=[("selected", colors["foreground"])])
     style.configure(
@@ -91,4 +110,9 @@ def apply_theme(root, editor, console, tree, theme_name):
         background=colors["console_background"], foreground=colors["foreground"],
         selectbackground=colors["selection"],
     )
+    if serial_text is not None:
+        serial_text.configure(
+            background=colors["console_background"], foreground=colors["foreground"],
+            selectbackground=colors["selection"],
+        )
     tree.configure(style="Treeview")

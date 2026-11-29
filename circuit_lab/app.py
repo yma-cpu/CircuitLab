@@ -10,6 +10,7 @@ from circuit_lab.editor import CodeEditor
 from circuit_lab.execution import ExecutionManager
 from circuit_lab.project import Project, create_project
 from circuit_lab.settings import load_settings, save_settings
+from circuit_lab.serial_monitor import BAUD_RATES, SerialMonitor
 from circuit_lab.sketch import file_mode, sketch_folder, sketch_save_path
 from circuit_lab.syntax import highlight_text
 from circuit_lab.theme import THEMES, apply_theme
@@ -24,6 +25,7 @@ class CircuitLabApp(tk.Tk):
         self.settings = load_settings()
         self.runner = ExecutionManager()
         self.arduino_runner = ArduinoRunner()
+        self.serial_monitor = SerialMonitor()
         self.arduino_cli = ArduinoCli()
         self.arduino_events = queue.Queue()
         self.arduino_busy = False
@@ -31,6 +33,14 @@ class CircuitLabApp(tk.Tk):
         self.available_boards = ()
         self.active_run_id = None
         self.active_run_mode = None
+        self.serial_session_id = None
+        self.serial_closing = False
+        self.serial_upload_pending = False
+        self.serial_upload_cancelled = False
+        self.serial_log_chars = 0
+        self.serial_log_lines = 0
+        self._serial_dropped_seen = 0
+        self._serial_error_seen = False
         self._highlight_id = None
         self._loaded_directories = set()
 
@@ -140,16 +150,72 @@ class CircuitLabApp(tk.Tk):
         horizontal_pane.add(self.editor, weight=4)
         vertical_pane.add(horizontal_pane, weight=4)
         console_frame = ttk.Frame(vertical_pane, style="Console.TFrame")
+        self.output_tabs = ttk.Notebook(console_frame)
+        self.output_tabs.pack(fill="both", expand=True)
+        console_tab = ttk.Frame(self.output_tabs, style="Console.TFrame")
+        serial_tab = ttk.Frame(self.output_tabs, style="Console.TFrame")
+        self.output_tabs.add(console_tab, text="コンソール")
+        self.output_tabs.add(serial_tab, text="シリアルモニター")
         self.console_label = ttk.Label(
-            console_frame, text="コンソール（この PC で実行）", style="Console.TLabel",
+            console_tab, text="コンソール（この PC で実行）", style="Console.TLabel",
         )
         self.console_label.pack(anchor="w", padx=5)
-        self.console = tk.Text(console_frame, height=8, wrap="word", state="disabled")
-        console_scroll = ttk.Scrollbar(console_frame, orient="vertical", command=self.console.yview)
+        self.console = tk.Text(console_tab, height=6, wrap="word", state="disabled")
+        console_scroll = ttk.Scrollbar(console_tab, orient="vertical", command=self.console.yview)
         self.console.configure(yscrollcommand=console_scroll.set)
         self.console.pack(side="left", fill="both", expand=True)
         console_scroll.pack(side="right", fill="y")
-        vertical_pane.add(console_frame, weight=1)
+        self._build_serial_tab(serial_tab)
+        vertical_pane.add(console_frame, weight=2)
+
+    def _build_serial_tab(self, parent):
+        settings = ttk.Frame(parent, style="Console.TFrame", padding=(4, 2))
+        settings.pack(fill="x")
+        ttk.Label(settings, text="通信速度", style="Console.TLabel").pack(side="left")
+        self.baud_choice = ttk.Combobox(
+            settings, values=BAUD_RATES, width=8, state="readonly",
+        )
+        self.baud_choice.set("9600")
+        self.baud_choice.pack(side="left", padx=(4, 8))
+        self.serial_connect_button = ttk.Button(
+            settings, text="接続", command=self.connect_serial, state="disabled",
+        )
+        self.serial_connect_button.pack(side="left", padx=2)
+        self.serial_disconnect_button = ttk.Button(
+            settings, text="切断", command=self.disconnect_serial, state="disabled",
+        )
+        self.serial_disconnect_button.pack(side="left", padx=2)
+        self.serial_status = ttk.Label(settings, text="未接続", style="Console.TLabel")
+        self.serial_status.pack(side="left", padx=8)
+        self.serial_auto_scroll = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            settings, text="自動スクロール", variable=self.serial_auto_scroll,
+        ).pack(side="right", padx=2)
+
+        send_row = ttk.Frame(parent, style="Console.TFrame", padding=(4, 2))
+        send_row.pack(side="bottom", fill="x")
+        ttk.Label(send_row, text="送信", style="Console.TLabel").pack(side="left")
+        self.serial_input = ttk.Entry(send_row)
+        self.serial_input.pack(side="left", fill="x", expand=True, padx=4)
+        self.serial_input.bind("<Return>", self.send_serial)
+        self.serial_ending = ttk.Combobox(
+            send_row, values=("なし", "LF", "CR", "CRLF"), width=5, state="readonly",
+        )
+        self.serial_ending.set("LF")
+        self.serial_ending.pack(side="left", padx=2)
+        self.serial_send_button = ttk.Button(
+            send_row, text="送信", command=self.send_serial, state="disabled",
+        )
+        self.serial_send_button.pack(side="left", padx=2)
+        ttk.Button(send_row, text="ログ消去", command=self.clear_serial_log).pack(side="left", padx=2)
+
+        output_frame = ttk.Frame(parent, style="Console.TFrame")
+        output_frame.pack(fill="both", expand=True)
+        self.serial_text = tk.Text(output_frame, height=5, wrap="word", state="disabled")
+        serial_scroll = ttk.Scrollbar(output_frame, orient="vertical", command=self.serial_text.yview)
+        self.serial_text.configure(yscrollcommand=serial_scroll.set)
+        self.serial_text.pack(side="left", fill="both", expand=True)
+        serial_scroll.pack(side="right", fill="y")
 
     def _build_arduino_panel(self):
         panel = ttk.Frame(self.tree_frame, style="Sidebar.TFrame", padding=(5, 4))
@@ -181,10 +247,15 @@ class CircuitLabApp(tk.Tk):
             self.run_button.pack_forget()
             self.compile_button.pack(side="left", padx=2)
             self.upload_button.pack(side="left", padx=2)
+            if not self.serial_monitor.busy and self.active_run_id is None:
+                self.serial_connect_button.configure(state="normal")
         else:
+            if self.serial_monitor.busy:
+                self.disconnect_serial()
             self.compile_button.pack_forget()
             self.upload_button.pack_forget()
             self.run_button.pack(side="left", padx=2)
+            self.serial_connect_button.configure(state="disabled")
         self._update_target_label()
         self._refresh_highlight()
 
@@ -208,8 +279,148 @@ class CircuitLabApp(tk.Tk):
         index = self.board_choice.current()
         return self.available_boards[index] if 0 <= index < len(self.available_boards) else None
 
+    def connect_serial(self):
+        if self.mode != "arduino" or self.active_run_id is not None or self.arduino_busy:
+            return
+        port = self._selected_port()
+        board = self._selected_board()
+        if port is None or board is None:
+            messagebox.showinfo("シリアルモニター", "ポートとボード / FQBN を選択してください。", parent=self)
+            return
+        try:
+            baudrate = int(self.baud_choice.get())
+            self.serial_session_id = self.serial_monitor.connect(
+                port.address, board.fqbn, baudrate, port.protocol or "serial",
+            )
+        except (ValueError, RuntimeError) as error:
+            messagebox.showerror("接続できません", str(error), parent=self)
+            return
+        self.serial_closing = False
+        self._serial_error_seen = False
+        self.serial_status.configure(text=f"接続中... {port.address}")
+        self.serial_connect_button.configure(state="disabled")
+        self.serial_disconnect_button.configure(state="normal")
+        self.serial_send_button.configure(state="disabled")
+        self.arduino_refresh_button.configure(state="disabled")
+        self.port_choice.configure(state="disabled")
+        self.board_choice.configure(state="disabled")
+        self.baud_choice.configure(state="disabled")
+        self.output_tabs.select(1)
+
+    def disconnect_serial(self):
+        if not self.serial_monitor.busy:
+            return
+        self.serial_closing = True
+        self.serial_status.configure(text="切断中...")
+        self.serial_disconnect_button.configure(state="disabled")
+        self.serial_send_button.configure(state="disabled")
+        self.serial_monitor.disconnect()
+
+    def send_serial(self, _event=None):
+        if not self.serial_monitor.busy or self.serial_closing:
+            return
+        message = self.serial_input.get()
+        try:
+            self.serial_monitor.send(message, self.serial_ending.get())
+        except (RuntimeError, ValueError) as error:
+            self.serial_status.configure(text=str(error))
+            return
+        self.serial_input.delete(0, "end")
+
+    def clear_serial_log(self):
+        self.serial_text.configure(state="normal")
+        self.serial_text.delete("1.0", "end")
+        self.serial_text.configure(state="disabled")
+        self.serial_log_chars = 0
+        self.serial_log_lines = 0
+
+    def _append_serial(self, message):
+        limit = 100_000
+        if len(message) > limit:
+            message = message[-limit:]
+        self.serial_text.configure(state="normal")
+        self.serial_text.insert("end", message)
+        self.serial_log_chars += len(message)
+        self.serial_log_lines += message.count("\n")
+        if self.serial_log_lines > 2_000:
+            trim_lines = self.serial_log_lines - 1_500
+            end = f"{trim_lines + 1}.0"
+            removed = self.serial_text.get("1.0", end)
+            self.serial_text.delete("1.0", end)
+            self.serial_log_chars -= len(removed)
+            self.serial_log_lines -= removed.count("\n")
+        if self.serial_log_chars > limit:
+            trim = self.serial_log_chars - 80_000
+            removed = self.serial_text.get("1.0", f"1.0+{trim}c")
+            self.serial_text.delete("1.0", f"1.0+{trim}c")
+            self.serial_log_chars -= len(removed)
+            self.serial_log_lines -= removed.count("\n")
+        if self.serial_auto_scroll.get():
+            self.serial_text.see("end")
+        self.serial_text.configure(state="disabled")
+
+    def _drain_serial_events(self):
+        for _ in range(50):
+            try:
+                session_id, kind, value = self.serial_monitor.events.get_nowait()
+            except queue.Empty:
+                break
+            if session_id != self.serial_session_id:
+                continue
+            if kind == "connected":
+                if not self.serial_closing:
+                    self.serial_status.configure(text=f"接続中: {value}")
+                    self.serial_send_button.configure(state="normal")
+            elif kind == "data":
+                self._append_serial(value)
+            elif kind == "error":
+                self._serial_error_seen = True
+                self._append_serial(f"\n[通信エラー] {value}\n")
+                self.serial_status.configure(text="通信エラー")
+            elif kind == "done":
+                _status, expected = value
+                self.serial_closing = False
+                self.serial_connect_button.configure(
+                    state="normal" if self.mode == "arduino" and self.active_run_id is None else "disabled",
+                )
+                self.serial_disconnect_button.configure(state="disabled")
+                self.serial_send_button.configure(state="disabled")
+                self.baud_choice.configure(state="readonly")
+                if self.active_run_mode != "arduino":
+                    self.arduino_refresh_button.configure(state="normal")
+                    self.port_choice.configure(
+                        state="readonly" if self.available_ports else "disabled",
+                    )
+                    self.board_choice.configure(
+                        state="readonly" if self.available_boards else "disabled",
+                    )
+                if expected:
+                    self.serial_status.configure(text="切断しました")
+                elif self._serial_error_seen:
+                    self.serial_status.configure(text="通信エラー。ポートを確認してください。")
+                else:
+                    self.serial_status.configure(text="接続が切れました。USBを確認してください。")
+                if self.serial_upload_pending:
+                    self.serial_upload_pending = False
+                    if not self._start_arduino("upload"):
+                        self._set_file_editing_enabled(True)
+                        self.compile_button.configure(state="normal")
+                        self.upload_button.configure(state="normal")
+                        self.stop_button.configure(state="disabled")
+                        self.target.configure(state="readonly")
+                elif self.serial_upload_cancelled:
+                    self.serial_upload_cancelled = False
+                    self._set_file_editing_enabled(True)
+                    self.compile_button.configure(state="normal")
+                    self.upload_button.configure(state="normal")
+                    self.target.configure(state="readonly")
+        dropped = self.serial_monitor.dropped_chunks
+        if dropped != self._serial_dropped_seen:
+            self._append_serial("\n[受信が速いため一部の表示を省略しました]\n")
+            self._serial_dropped_seen = dropped
+
     def refresh_arduino(self):
-        if self.arduino_busy or self.active_run_mode == "arduino":
+        if self.arduino_busy or self.active_run_mode == "arduino" or self.serial_monitor.busy:
             return
         self.arduino_busy = True
         self.arduino_status.configure(text="Arduino CLI を確認中...")
@@ -297,7 +508,7 @@ class CircuitLabApp(tk.Tk):
             messagebox.showerror("設定を保存できません", str(error), parent=self)
 
     def _set_theme(self, theme_name, save=True):
-        apply_theme(self, self.editor, self.console, self.tree, theme_name)
+        apply_theme(self, self.editor, self.console, self.tree, theme_name, self.serial_text)
         self.settings["theme"] = theme_name
         self.theme_choice.set(theme_name)
         self._refresh_highlight()
@@ -434,7 +645,7 @@ class CircuitLabApp(tk.Tk):
         self.editor.schedule_line_redraw()
 
     def new_file(self):
-        if self.active_run_mode == "arduino":
+        if self.active_run_mode == "arduino" or getattr(self, "serial_upload_pending", False):
             return
         if not self._confirm_discard():
             return
@@ -442,7 +653,7 @@ class CircuitLabApp(tk.Tk):
         self._replace_text("")
 
     def open_file(self):
-        if self.active_run_mode == "arduino":
+        if self.active_run_mode == "arduino" or getattr(self, "serial_upload_pending", False):
             return
         if not self._confirm_discard():
             return
@@ -460,7 +671,7 @@ class CircuitLabApp(tk.Tk):
         self._open_path(Path(selected), confirmed=True)
 
     def _open_path(self, path, confirmed=False):
-        if self.active_run_mode == "arduino":
+        if self.active_run_mode == "arduino" or getattr(self, "serial_upload_pending", False):
             return
         if not confirmed and not self._confirm_discard():
             return
@@ -477,7 +688,7 @@ class CircuitLabApp(tk.Tk):
         self._replace_text(content)
 
     def save_file(self):
-        if self.active_run_mode == "arduino":
+        if self.active_run_mode == "arduino" or getattr(self, "serial_upload_pending", False):
             return False
         if self.path is None or file_mode(self.path) != self.mode:
             return self.save_as()
@@ -494,7 +705,7 @@ class CircuitLabApp(tk.Tk):
         return True
 
     def save_as(self):
-        if self.active_run_mode == "arduino":
+        if self.active_run_mode == "arduino" or getattr(self, "serial_upload_pending", False):
             return False
         extension = ".ino" if self.mode == "arduino" else ".py"
         name = "Arduino スケッチ" if self.mode == "arduino" else "Python ファイル"
@@ -581,30 +792,41 @@ class CircuitLabApp(tk.Tk):
         self._start_arduino("upload")
 
     def _start_arduino(self, action):
-        if self.mode != "arduino" or self.active_run_id is not None:
-            return
+        if self.mode != "arduino" or self.active_run_id is not None or self.serial_upload_pending:
+            return False
         if self.arduino_busy:
             messagebox.showinfo("Arduino", "接続確認が終わるまでお待ちください。", parent=self)
-            return
+            return False
         if self.path is not None and file_mode(self.path) != "arduino":
             messagebox.showinfo("Arduino", "Arduino スケッチ（.ino）を選んでください。", parent=self)
-            return
+            return False
         if self.path is None or self.dirty:
             if not self.save_file():
-                return
+                return False
         try:
             sketch_folder(self.path)
         except ValueError as error:
             messagebox.showerror("スケッチの名前", str(error), parent=self)
-            return
+            return False
         board = self._selected_board()
         port = self._selected_port()
         if board is None:
             messagebox.showinfo("Arduino", "ボード / FQBN を選択してください。", parent=self)
-            return
+            return False
         if action == "upload" and port is None:
             messagebox.showinfo("Arduino", "書き込み先のポートを選択してください。", parent=self)
-            return
+            return False
+        if action == "upload" and self.serial_monitor.busy:
+            self.serial_upload_pending = True
+            self.serial_upload_cancelled = False
+            self._set_file_editing_enabled(False)
+            self.compile_button.configure(state="disabled")
+            self.upload_button.configure(state="disabled")
+            self.stop_button.configure(state="normal")
+            self.target.configure(state="disabled")
+            self.disconnect_serial()
+            self.serial_status.configure(text="書込のため切断中...")
+            return True
         try:
             if action == "compile":
                 run_id = self.arduino_runner.start_compile(self.path, board.fqbn)
@@ -612,7 +834,7 @@ class CircuitLabApp(tk.Tk):
                 run_id = self.arduino_runner.start_upload(self.path, board.fqbn, port.address)
         except (OSError, RuntimeError, ValueError) as error:
             messagebox.showerror("Arduino CLI を開始できません", str(error), parent=self)
-            return
+            return False
         self.active_run_id = run_id
         self.active_run_mode = "arduino"
         self.console.configure(state="normal")
@@ -626,10 +848,12 @@ class CircuitLabApp(tk.Tk):
         self.upload_button.configure(state="disabled")
         self._set_file_editing_enabled(False)
         self.arduino_refresh_button.configure(state="disabled")
+        self.serial_connect_button.configure(state="disabled")
         self.port_choice.configure(state="disabled")
         self.board_choice.configure(state="disabled")
         self.stop_button.configure(state="normal")
         self.target.configure(state="disabled")
+        return True
 
     def _set_file_editing_enabled(self, enabled):
         state = "normal" if enabled else "disabled"
@@ -640,6 +864,12 @@ class CircuitLabApp(tk.Tk):
             self.file_menu.entryconfigure(label, state=state)
 
     def stop_code(self):
+        if self.serial_upload_pending:
+            self.serial_upload_pending = False
+            self.serial_upload_cancelled = True
+            self.serial_status.configure(text="書込を中止しました。切断中...")
+            self.stop_button.configure(state="disabled")
+            return
         if self.active_run_mode == "arduino":
             self.arduino_runner.stop()
         else:
@@ -679,13 +909,16 @@ class CircuitLabApp(tk.Tk):
                     self.compile_button.configure(state="normal")
                     self.upload_button.configure(state="normal")
                     self._set_file_editing_enabled(True)
-                    self.arduino_refresh_button.configure(state="normal")
-                    self.port_choice.configure(state="readonly" if self.available_ports else "disabled")
-                    self.board_choice.configure(state="readonly" if self.available_boards else "disabled")
+                    if not self.serial_monitor.busy:
+                        self.arduino_refresh_button.configure(state="normal")
+                        self.port_choice.configure(state="readonly" if self.available_ports else "disabled")
+                        self.board_choice.configure(state="readonly" if self.available_boards else "disabled")
+                        self.serial_connect_button.configure(state="normal")
                     self.stop_button.configure(state="disabled")
                     self.target.configure(state="readonly")
         except queue.Empty:
             pass
+        self._drain_serial_events()
         self._drain_arduino_events()
         self.after(50, self._drain_runner_events)
 
@@ -694,4 +927,5 @@ class CircuitLabApp(tk.Tk):
             return
         self.runner.stop()
         self.arduino_runner.stop()
+        self.serial_monitor.disconnect()
         self.destroy()
