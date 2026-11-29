@@ -2,6 +2,7 @@ import io
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -160,6 +161,25 @@ class ArduinoRunnerTests(unittest.TestCase):
         events = collect(runner, run_id)
         self.assertEqual(log.read_text(encoding="utf-8"), "compile\nupload\n")
         self.assertEqual(events[-1], (run_id, "done", 0))
+
+    def test_shutdown_releases_cli_worker_and_process(self):
+        cli = Path(self.temporary.name) / "slow-arduino-cli"
+        cli.write_text(
+            f"#!{sys.executable}\nimport time\nprint('ready', flush=True)\n"
+            "while True: time.sleep(1)\n", encoding="utf-8",
+        )
+        cli.chmod(0o700)
+        runner = ArduinoRunner(str(cli))
+        run_id = runner.start_compile(self.path, "arduino:avr:uno")
+        self.assertEqual(runner.events.get(timeout=3), (run_id, "stage", "コンパイル中"))
+        deadline = time.monotonic() + 3
+        while runner.process is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertIsNotNone(runner.process)
+        process = runner.process
+        runner.shutdown()
+        self.assertIsNotNone(process.poll())
+        self.assertFalse(runner._thread.is_alive())
 
 
 if __name__ == "__main__":

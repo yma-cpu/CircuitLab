@@ -29,7 +29,7 @@ def load_settings(path=None):
     theme = data.get("theme")
     last_project = data.get("last_project")
     result = {
-        "theme": theme if theme in ("light", "dark") else "dark",
+        "theme": theme if theme in ("light", "dark", "cyberpunk") else "dark",
         "last_project": last_project if isinstance(last_project, str) else None,
     }
     if "panels" in data:

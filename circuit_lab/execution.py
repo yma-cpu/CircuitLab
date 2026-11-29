@@ -20,3 +20,7 @@ class ExecutionManager:
 
     def stop(self):
         self._runners[self.target_id].stop()
+
+    def shutdown(self):
+        for runner in self._runners.values():
+            runner.shutdown()

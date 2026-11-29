@@ -111,6 +111,18 @@ class SerialMonitorTests(unittest.TestCase):
         self.assertFalse(expected)
         self.assertFalse(monitor.busy)
 
+    def test_shutdown_releases_monitor_process_and_threads(self):
+        cli = self.fake_cli("print('ready', flush=True)\nwhile True: time.sleep(1)\n")
+        monitor = SerialMonitor(cli)
+        session = monitor.connect("/dev/ttyACM0", "arduino:avr:uno", 9600)
+        self.assertEqual(wait_for(monitor, session, "connected"), "/dev/ttyACM0")
+        process = monitor.process
+        monitor.shutdown()
+        self.assertIsNotNone(process.poll())
+        self.assertFalse(monitor._thread.is_alive())
+        self.assertFalse(monitor._writer.is_alive())
+        self.assertFalse(monitor.busy)
+
     def test_missing_executable_and_invalid_port(self):
         monitor = SerialMonitor(str(self.folder / "missing"))
         with self.assertRaises(ValueError):
@@ -137,6 +149,23 @@ class SerialMonitorTests(unittest.TestCase):
 
 
 class SerialUiLogicTests(unittest.TestCase):
+    def test_unexpected_disconnect_warns_and_refreshes_ports(self):
+        monitor = SimpleNamespace(events=queue.Queue(), dropped_chunks=0, busy=False)
+        monitor.events.put((3, "done", (2, False)))
+        fake = SimpleNamespace(
+            serial_monitor=monitor, serial_session_id=3, serial_closing=False,
+            serial_upload_pending=False, serial_upload_cancelled=False,
+            _serial_error_seen=False, _serial_dropped_seen=0,
+            serial_connect_button=Mock(), serial_disconnect_button=Mock(),
+            serial_send_button=Mock(), baud_choice=Mock(), arduino_refresh_button=Mock(),
+            port_choice=Mock(), board_choice=Mock(), available_ports=(), available_boards=(),
+            serial_status=Mock(), mode="arduino", active_run_id=None,
+            active_run_mode=None, refresh_arduino=Mock(), _append_serial=Mock(),
+        )
+        CircuitLabApp._drain_serial_events(fake)
+        self.assertEqual(fake.serial_status.configure.call_args.kwargs["style"], "Warning.Console.TLabel")
+        fake.refresh_arduino.assert_called_once()
+
     def test_upload_disconnects_before_starting_cli(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "Blink" / "Blink.ino"

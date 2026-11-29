@@ -21,6 +21,7 @@ class ArduinoRunner:
         self._busy = False
         self._cancel = threading.Event()
         self._lock = threading.Lock()
+        self._thread = None
 
     def start_compile(self, path, fqbn):
         return self._start("compile", path, fqbn, None)
@@ -46,10 +47,11 @@ class ArduinoRunner:
             self._cancel = threading.Event()
             self.run_id += 1
             run_id = self.run_id
-        threading.Thread(
+        self._thread = threading.Thread(
             target=self._run, args=(run_id, action, executable, folder, fqbn, port),
             daemon=True,
-        ).start()
+        )
+        self._thread.start()
         return run_id
 
     def _run(self, run_id, action, executable, folder, fqbn, port):
@@ -134,6 +136,19 @@ class ArduinoRunner:
         timer = threading.Timer(1.0, self._kill_if_running, args=(process,))
         timer.daemon = True
         timer.start()
+
+    def shutdown(self, timeout=2.0):
+        """Stop the CLI and wait for its worker before the app exits."""
+        self.stop()
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=timeout)
+        if thread is not None and thread.is_alive():
+            with self._lock:
+                process = self.process
+            if process is not None:
+                self._kill_if_running(process)
+            thread.join(timeout=timeout)
 
     @staticmethod
     def _signal_process(process, signum):

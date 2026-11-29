@@ -1,5 +1,7 @@
 import io
 import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -49,6 +51,17 @@ class PythonRunnerTests(unittest.TestCase):
         with patch("circuit_lab.runner.threading.Timer"):
             runner.stop()
         self.assertTrue(process.terminated)
+
+    def test_shutdown_releases_python_process_and_reader(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "loop.py"
+            path.write_text("import time\nwhile True: time.sleep(1)\n", encoding="utf-8")
+            runner = PythonRunner()
+            runner.start(path)
+            process = runner.process
+            runner.shutdown()
+            self.assertIsNotNone(process.poll())
+            self.assertFalse(runner._thread.is_alive())
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ class PythonRunner:
         self.process = None
         self.events = queue.Queue()
         self.run_id = 0
+        self._thread = None
 
     def start(self, path):
         if self.process is not None and self.process.poll() is None:
@@ -20,9 +21,10 @@ class PythonRunner:
         )
         self.run_id += 1
         run_id = self.run_id
-        threading.Thread(
+        self._thread = threading.Thread(
             target=self._collect_output, args=(self.process, run_id), daemon=True,
-        ).start()
+        )
+        self._thread.start()
         return run_id
 
     def _collect_output(self, process, run_id):
@@ -50,3 +52,16 @@ class PythonRunner:
                 process.kill()
             except ProcessLookupError:
                 pass
+
+    def shutdown(self, timeout=2.0):
+        """Finish the child process and output thread while the app exits."""
+        self.stop()
+        process = self.process
+        if process is not None and process.poll() is None:
+            try:
+                process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        if self._thread is not None:
+            self._thread.join(timeout=timeout)

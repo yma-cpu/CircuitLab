@@ -15,17 +15,29 @@ class ArduinoModeTests(unittest.TestCase):
             mode="arduino", run_button=Mock(), compile_button=Mock(),
             upload_button=Mock(), _update_target_label=Mock(), _refresh_highlight=Mock(),
             serial_monitor=SimpleNamespace(busy=False), active_run_id=None,
-            serial_connect_button=Mock(),
+            serial_connect_button=Mock(), stop_button=Mock(),
         )
         CircuitLabApp._on_target_changed(fake)
         fake.run_button.pack_forget.assert_called_once()
         fake.compile_button.pack.assert_called_once()
         fake.upload_button.pack.assert_called_once()
+        self.assertEqual(fake.stop_button.configure.call_args.kwargs["text"], "CLI処理停止")
         fake.mode = "python"
         CircuitLabApp._on_target_changed(fake)
         fake.compile_button.pack_forget.assert_called_once()
         fake.upload_button.pack_forget.assert_called_once()
         fake.run_button.pack.assert_called_once()
+        self.assertEqual(fake.stop_button.configure.call_args.kwargs["text"], "停止")
+
+    def test_stop_in_arduino_mode_explains_board_keeps_running(self):
+        fake = SimpleNamespace(
+            serial_upload_pending=False, active_run_mode="arduino",
+            arduino_runner=Mock(), runner=Mock(), _write_console=Mock(), stop_button=Mock(),
+        )
+        CircuitLabApp.stop_code(fake)
+        fake.arduino_runner.stop.assert_called_once()
+        fake.runner.stop.assert_not_called()
+        self.assertIn("Arduino上のプログラムは動作を続けます", fake._write_console.call_args.args[0])
 
     def test_target_label_shows_selected_board_and_port(self):
         board = BoardInfo("Arduino Uno", "arduino:avr:uno")

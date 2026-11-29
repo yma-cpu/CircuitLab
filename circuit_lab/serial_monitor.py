@@ -30,6 +30,8 @@ class SerialMonitor:
         self._outbound = queue.Queue(maxsize=64)
         self._lock = threading.Lock()
         self.dropped_chunks = 0
+        self._thread = None
+        self._writer = None
 
     @property
     def busy(self):
@@ -55,11 +57,12 @@ class SerialMonitor:
             self.session_id += 1
             session_id = self.session_id
             stop_requested = self._stop_requested
-        threading.Thread(
+        self._thread = threading.Thread(
             target=self._run,
             args=(session_id, executable, port, fqbn, baudrate, protocol, stop_requested),
             daemon=True,
-        ).start()
+        )
+        self._thread.start()
         return session_id
 
     def send(self, message, ending):
@@ -85,6 +88,22 @@ class SerialMonitor:
         self._wake_writer(outbound)
         if process is not None and process.poll() is None:
             self._terminate(process)
+
+    def shutdown(self, timeout=2.0):
+        """Disconnect and wait for monitor and writer threads during app exit."""
+        self.disconnect()
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=timeout)
+        if thread is not None and thread.is_alive():
+            with self._lock:
+                process = self.process
+            if process is not None:
+                self._kill_if_running(process)
+            thread.join(timeout=timeout)
+        writer = self._writer
+        if writer is not None and writer.is_alive():
+            writer.join(timeout=timeout)
 
     @staticmethod
     def _wake_writer(outbound):
@@ -136,6 +155,7 @@ class SerialMonitor:
                 target=self._write_input,
                 args=(session_id, process, outbound, stop_requested), daemon=True,
             )
+            self._writer = writer
             writer.start()
             decoder = codecs.getincrementaldecoder("utf-8")("replace")
             while True:

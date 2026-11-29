@@ -16,6 +16,13 @@ class SettingsTests(unittest.TestCase):
             save_settings(expected, path)
             self.assertEqual(load_settings(path), expected)
 
+    def test_cyberpunk_theme_round_trip(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "settings.json"
+            expected = {"theme": "cyberpunk", "last_project": None}
+            save_settings(expected, path)
+            self.assertEqual(load_settings(path), expected)
+
     def test_invalid_file_uses_defaults(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporary:
             path = Path(temporary) / "settings.json"

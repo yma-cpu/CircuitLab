@@ -20,6 +20,8 @@ THEMES = {
         "string": "#15803d",
         "comment": "#6b7280",
         "preprocessor": "#7c3aed",
+        "border": "#d1d5db",
+        "warning": "#b91c1c",
     },
     "dark": {
         "background": "#20252b",
@@ -39,12 +41,36 @@ THEMES = {
         "string": "#86efac",
         "comment": "#9ca3af",
         "preprocessor": "#93c5fd",
+        "border": "#444e58",
+        "warning": "#ff8ca7",
+    },
+    "cyberpunk": {
+        "background": "#090E14",
+        "header_background": "#090E14",
+        "toolbar_background": "#101922",
+        "sidebar_background": "#101922",
+        "console_background": "#101922",
+        "button_background": "#14252E",
+        "muted": "#7895A5",
+        "accent": "#00E5D0",
+        "foreground": "#B4C9D3",
+        "editor_background": "#0B121A",
+        "gutter_background": "#101922",
+        "gutter_foreground": "#7895A5",
+        "selection": "#24505B",
+        "keyword": "#E58EDC",
+        "string": "#98CFA8",
+        "comment": "#7895A5",
+        "preprocessor": "#00E5D0",
+        "border": "#24505B",
+        "warning": "#FF537E",
     },
 }
 
 
 def apply_theme(root, editor, console, tree, theme_name, serial_text=None):
     colors = THEMES[theme_name]
+    industrial = theme_name == "cyberpunk"
     style = ttk.Style(root)
     style.theme_use("clam")
     style.configure("TFrame", background=colors["background"])
@@ -54,17 +80,38 @@ def apply_theme(root, editor, console, tree, theme_name, serial_text=None):
     style.configure("Brand.TLabel", background=colors["header_background"], foreground=colors["foreground"], font=("TkDefaultFont", 11, "bold"))
     style.configure("Toolbar.TFrame", background=colors["toolbar_background"])
     style.configure("Toolbar.TLabel", background=colors["toolbar_background"], foreground=colors["muted"])
-    style.configure("Sidebar.TFrame", background=colors["sidebar_background"])
+    style.configure(
+        "Sidebar.TFrame", background=colors["sidebar_background"],
+        borderwidth=1 if industrial else 0, relief="solid" if industrial else "flat",
+        bordercolor=colors["border"],
+    )
     style.configure("Sidebar.TLabel", background=colors["sidebar_background"], foreground=colors["muted"])
-    style.configure("Console.TFrame", background=colors["console_background"])
+    style.configure("Connected.Sidebar.TLabel", background=colors["sidebar_background"], foreground=colors["accent"])
+    style.configure("Warning.Sidebar.TLabel", background=colors["sidebar_background"], foreground=colors["warning"])
+    style.configure(
+        "Console.TFrame", background=colors["console_background"],
+        borderwidth=1 if industrial else 0, relief="solid" if industrial else "flat",
+        bordercolor=colors["border"],
+    )
     style.configure("Console.TLabel", background=colors["console_background"], foreground=colors["muted"])
-    style.configure("TButton", background=colors["button_background"], foreground=colors["foreground"], padding=(8, 3))
-    style.map("TButton", background=[("active", colors["accent"])])
-    style.configure("TPanedwindow", background=colors["background"])
-    style.configure("TNotebook", background=colors["console_background"], borderwidth=0)
+    style.configure("Connected.Console.TLabel", background=colors["console_background"], foreground=colors["accent"])
+    style.configure("Warning.Console.TLabel", background=colors["console_background"], foreground=colors["warning"])
+    style.configure(
+        "TButton", background=colors["button_background"], foreground=colors["foreground"],
+        bordercolor=colors["border"], relief="flat" if industrial else "raised", padding=(8, 3),
+    )
+    style.map(
+        "TButton", background=[("active", colors["accent"])],
+        foreground=[("active", colors["background"] if industrial else colors["foreground"])],
+    )
+    style.configure("TPanedwindow", background=colors["border"] if industrial else colors["background"])
+    style.configure(
+        "TNotebook", background=colors["console_background"],
+        borderwidth=1 if industrial else 0, bordercolor=colors["border"],
+    )
     style.configure(
         "TNotebook.Tab", background=colors["button_background"],
-        foreground=colors["foreground"], padding=(8, 3),
+        foreground=colors["foreground"], bordercolor=colors["border"], padding=(8, 3),
     )
     style.map(
         "TNotebook.Tab",
@@ -80,12 +127,17 @@ def apply_theme(root, editor, console, tree, theme_name, serial_text=None):
         "TEntry", fieldbackground=colors["button_background"],
         foreground=colors["foreground"], insertcolor=colors["foreground"],
     )
-    style.configure("Treeview", background=colors["sidebar_background"], foreground=colors["foreground"], fieldbackground=colors["sidebar_background"])
+    style.configure(
+        "Treeview", background=colors["sidebar_background"],
+        foreground=colors["foreground"], fieldbackground=colors["sidebar_background"],
+        bordercolor=colors["border"],
+    )
     style.map("Treeview", background=[("selected", colors["selection"])], foreground=[("selected", colors["foreground"])])
     style.configure(
         "TCombobox", background=colors["button_background"],
         fieldbackground=colors["button_background"], foreground=colors["foreground"],
         selectbackground=colors["button_background"], selectforeground=colors["foreground"],
+        bordercolor=colors["border"],
     )
     style.map(
         "TCombobox",
@@ -97,22 +149,29 @@ def apply_theme(root, editor, console, tree, theme_name, serial_text=None):
     root.option_add("*TCombobox*Listbox.background", colors["button_background"])
     root.option_add("*TCombobox*Listbox.foreground", colors["foreground"])
     root.option_add("*TCombobox*Listbox.selectBackground", colors["accent"])
-    root.option_add("*TCombobox*Listbox.selectForeground", colors["foreground"])
+    root.option_add(
+        "*TCombobox*Listbox.selectForeground",
+        colors["background"] if industrial else colors["foreground"],
+    )
     root.configure(background=colors["background"])
     editor.text.configure(
         background=colors["editor_background"], foreground=colors["foreground"],
         insertbackground=colors["foreground"], selectbackground=colors["selection"],
+        highlightthickness=1 if industrial else 0, highlightbackground=colors["border"],
+        highlightcolor=colors["accent"], borderwidth=0,
     )
     editor.lines.configure(background=colors["gutter_background"])
     editor.gutter_foreground = colors["gutter_foreground"]
     editor.schedule_line_redraw()
     console.configure(
         background=colors["console_background"], foreground=colors["foreground"],
-        selectbackground=colors["selection"],
+        selectbackground=colors["selection"], highlightthickness=1 if industrial else 0,
+        highlightbackground=colors["border"], highlightcolor=colors["accent"], borderwidth=0,
     )
     if serial_text is not None:
         serial_text.configure(
             background=colors["console_background"], foreground=colors["foreground"],
-            selectbackground=colors["selection"],
+            selectbackground=colors["selection"], highlightthickness=1 if industrial else 0,
+            highlightbackground=colors["border"], highlightcolor=colors["accent"], borderwidth=0,
         )
     tree.configure(style="Treeview")

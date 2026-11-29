@@ -102,6 +102,7 @@ class CircuitLabApp(tk.Tk):
         self.theme_choice = tk.StringVar(value=self.settings["theme"])
         theme_menu.add_radiobutton(label="ライト", variable=self.theme_choice, value="light", command=self.change_theme)
         theme_menu.add_radiobutton(label="ダーク", variable=self.theme_choice, value="dark", command=self.change_theme)
+        theme_menu.add_radiobutton(label="サイバーパンク", variable=self.theme_choice, value="cyberpunk", command=self.change_theme)
         menu.add_cascade(label="表示", menu=theme_menu)
         self.config(menu=menu)
         for key, action in (("n", self.new_file), ("o", self.open_file), ("s", self.save_file)):
@@ -284,6 +285,7 @@ class CircuitLabApp(tk.Tk):
             snapshot.update({
                 "baud": self.baud_choice.get(), "ending": self.serial_ending.get(),
                 "input": self.serial_input.get(), "status": self.serial_status.cget("text"),
+                "status_style": self.serial_status.cget("style"),
                 "connect_state": self.serial_connect_button.cget("state"),
                 "disconnect_state": self.serial_disconnect_button.cget("state"),
                 "send_state": self.serial_send_button.cget("state"),
@@ -303,7 +305,9 @@ class CircuitLabApp(tk.Tk):
             self.baud_choice.set(snapshot["baud"])
             self.serial_ending.set(snapshot["ending"])
             self.serial_input.insert(0, snapshot["input"])
-            self.serial_status.configure(text=snapshot["status"])
+            self.serial_status.configure(
+                text=snapshot["status"], style=snapshot.get("status_style", "Console.TLabel"),
+            )
             self.serial_connect_button.configure(state=snapshot["connect_state"])
             self.serial_disconnect_button.configure(state=snapshot["disconnect_state"])
             self.serial_send_button.configure(state=snapshot["send_state"])
@@ -457,12 +461,14 @@ class CircuitLabApp(tk.Tk):
 
     def _on_target_changed(self, _event=None):
         if self.mode == "arduino":
+            self.stop_button.configure(text="CLI処理停止")
             self.run_button.pack_forget()
             self.compile_button.pack(side="left", padx=2)
             self.upload_button.pack(side="left", padx=2)
             if not self.serial_monitor.busy and self.active_run_id is None:
                 self.serial_connect_button.configure(state="normal")
         else:
+            self.stop_button.configure(text="停止")
             if self.serial_monitor.busy:
                 self.disconnect_serial()
             self.compile_button.pack_forget()
@@ -510,7 +516,7 @@ class CircuitLabApp(tk.Tk):
             return
         self.serial_closing = False
         self._serial_error_seen = False
-        self.serial_status.configure(text=f"接続中... {port.address}")
+        self.serial_status.configure(text=f"接続中... {port.address}", style="Console.TLabel")
         self.serial_connect_button.configure(state="disabled")
         self.serial_disconnect_button.configure(state="normal")
         self.serial_send_button.configure(state="disabled")
@@ -524,7 +530,7 @@ class CircuitLabApp(tk.Tk):
         if not self.serial_monitor.busy:
             return
         self.serial_closing = True
-        self.serial_status.configure(text="切断中...")
+        self.serial_status.configure(text="切断中...", style="Console.TLabel")
         self.serial_disconnect_button.configure(state="disabled")
         self.serial_send_button.configure(state="disabled")
         self.serial_monitor.disconnect()
@@ -536,7 +542,7 @@ class CircuitLabApp(tk.Tk):
         try:
             self.serial_monitor.send(message, self.serial_ending.get())
         except (RuntimeError, ValueError) as error:
-            self.serial_status.configure(text=str(error))
+            self.serial_status.configure(text=str(error), style="Warning.Console.TLabel")
             return
         self.serial_input.delete(0, "end")
 
@@ -582,14 +588,14 @@ class CircuitLabApp(tk.Tk):
                 continue
             if kind == "connected":
                 if not self.serial_closing:
-                    self.serial_status.configure(text=f"接続中: {value}")
+                    self.serial_status.configure(text=f"接続中: {value}", style="Connected.Console.TLabel")
                     self.serial_send_button.configure(state="normal")
             elif kind == "data":
                 self._append_serial(value)
             elif kind == "error":
                 self._serial_error_seen = True
                 self._append_serial(f"\n[通信エラー] {value}\n")
-                self.serial_status.configure(text="通信エラー")
+                self.serial_status.configure(text="通信エラー", style="Warning.Console.TLabel")
             elif kind == "done":
                 _status, expected = value
                 self.serial_closing = False
@@ -608,11 +614,17 @@ class CircuitLabApp(tk.Tk):
                         state="readonly" if self.available_boards else "disabled",
                     )
                 if expected:
-                    self.serial_status.configure(text="切断しました")
+                    self.serial_status.configure(text="切断しました", style="Console.TLabel")
                 elif self._serial_error_seen:
-                    self.serial_status.configure(text="通信エラー。ポートを確認してください。")
+                    self.serial_status.configure(
+                        text="通信エラー。ポートを確認してください。", style="Warning.Console.TLabel",
+                    )
                 else:
-                    self.serial_status.configure(text="接続が切れました。USBを確認してください。")
+                    self.serial_status.configure(
+                        text="接続が切れました。USBを確認してください。", style="Warning.Console.TLabel",
+                    )
+                if not expected and self.mode == "arduino" and not self.serial_upload_pending:
+                    self.refresh_arduino()
                 if self.serial_upload_pending:
                     self.serial_upload_pending = False
                     if not self._start_arduino("upload"):
@@ -636,7 +648,7 @@ class CircuitLabApp(tk.Tk):
         if self.arduino_busy or self.active_run_mode == "arduino" or self.serial_monitor.busy:
             return
         self.arduino_busy = True
-        self.arduino_status.configure(text="Arduino CLI を確認中...")
+        self.arduino_status.configure(text="Arduino CLI を確認中...", style="Sidebar.TLabel")
         self.arduino_refresh_button.configure(state="disabled")
         threading.Thread(target=self._scan_arduino, daemon=True).start()
 
@@ -663,9 +675,9 @@ class CircuitLabApp(tk.Tk):
                     self.board_choice.configure(values=(), state="disabled")
                     self._update_target_label()
                     if isinstance(value, ArduinoCliUnavailable):
-                        self.arduino_status.configure(text="Arduino CLI 未導入")
+                        self.arduino_status.configure(text="Arduino CLI 未導入", style="Warning.Sidebar.TLabel")
                     else:
-                        self.arduino_status.configure(text=str(value))
+                        self.arduino_status.configure(text=str(value), style="Warning.Sidebar.TLabel")
                         self._write_console(f"[Arduino CLI] {value}\n")
                     continue
                 self.available_ports = value.ports
@@ -690,6 +702,7 @@ class CircuitLabApp(tk.Tk):
                 self.arduino_status.configure(
                     text=f"CLI {value.version} / 接続 {len(value.ports)} 件"
                     + (" / 警告はコンソール参照" if value.warnings else ""),
+                    style="Connected.Sidebar.TLabel" if value.ports else "Sidebar.TLabel",
                 )
                 for warning in value.warnings:
                     self._write_console(f"[Arduino CLI] {warning}\n")
@@ -722,6 +735,8 @@ class CircuitLabApp(tk.Tk):
 
     def _set_theme(self, theme_name, save=True):
         apply_theme(self, self.editor, self.console, self.tree, theme_name, self.serial_text)
+        for window in self.panel_windows.values():
+            window.configure(background=THEMES[theme_name]["background"])
         self.settings["theme"] = theme_name
         self.theme_choice.set(theme_name)
         self._refresh_highlight()
@@ -1014,6 +1029,7 @@ class CircuitLabApp(tk.Tk):
         self._write_console(f"実行: {self.path.name}\n")
         self.run_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
+        self.stop_button.configure(text="停止")
         self.target.configure(state="disabled")
 
     def compile_code(self):
@@ -1054,9 +1070,10 @@ class CircuitLabApp(tk.Tk):
             self.compile_button.configure(state="disabled")
             self.upload_button.configure(state="disabled")
             self.stop_button.configure(state="normal")
+            self.stop_button.configure(text="書込取消")
             self.target.configure(state="disabled")
             self.disconnect_serial()
-            self.serial_status.configure(text="書込のため切断中...")
+            self.serial_status.configure(text="書込のため切断中...", style="Console.TLabel")
             return True
         try:
             if action == "compile":
@@ -1085,6 +1102,7 @@ class CircuitLabApp(tk.Tk):
         self.port_choice.configure(state="disabled")
         self.board_choice.configure(state="disabled")
         self.stop_button.configure(state="normal")
+        self.stop_button.configure(text="CLI処理停止")
         self.target.configure(state="disabled")
         return True
 
@@ -1100,10 +1118,11 @@ class CircuitLabApp(tk.Tk):
         if self.serial_upload_pending:
             self.serial_upload_pending = False
             self.serial_upload_cancelled = True
-            self.serial_status.configure(text="書込を中止しました。切断中...")
+            self.serial_status.configure(text="書込を中止しました。切断中...", style="Console.TLabel")
             self.stop_button.configure(state="disabled")
             return
         if self.active_run_mode == "arduino":
+            self._write_console("\n[PC側のCLI処理を停止します。Arduino上のプログラムは動作を続けます。]\n")
             self.arduino_runner.stop()
         else:
             self.runner.stop()
@@ -1162,7 +1181,7 @@ class CircuitLabApp(tk.Tk):
         for name in tuple(self.panel_windows):
             self._remember_window_geometry(name)
         self._save_panel_layout()
-        self.runner.stop()
-        self.arduino_runner.stop()
-        self.serial_monitor.disconnect()
         self.destroy()
+        self.runner.shutdown()
+        self.arduino_runner.shutdown()
+        self.serial_monitor.shutdown()
