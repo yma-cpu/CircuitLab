@@ -224,14 +224,14 @@ class RemoteUiTests(unittest.TestCase):
             remote_runner.start.side_effect = lambda *_: order.append("transfer") or 1
             fake = SimpleNamespace(
                 mode="pi", active_run_id=None, pi_probe=SimpleNamespace(busy=False),
-                _selected_pi_target=lambda: target, remote_uncertain=False,
+                _selected_pi_target=lambda: target, remote_uncertain=False, pi_enabled=True,
                 path=path, dirty=True, save_file=Mock(side_effect=lambda: order.append("save") or True),
                 remote_runner=remote_runner, console=Mock(), console_log_chars=0,
                 console_log_lines=0, _write_console=Mock(), run_button=Mock(),
                 stop_button=Mock(), target=Mock(), pi_choice=Mock(),
                 pi_add_button=Mock(), pi_edit_button=Mock(), pi_delete_button=Mock(),
                 pi_check_button=Mock(), pi_disconnect_button=Mock(),
-                _set_file_editing_enabled=Mock(), _show_panel=Mock(),
+                _set_file_editing_enabled=Mock(), _show_panel=Mock(), _refresh_pi_manager=Mock(),
             )
             CircuitLabApp.run_pi_code(fake)
             self.assertEqual(order, ["save", "transfer"])
@@ -247,7 +247,8 @@ class RemoteUiTests(unittest.TestCase):
             stop_button=Mock(), target=Mock(), pi_choice=Mock(), pi_add_button=Mock(),
             pi_edit_button=Mock(), pi_delete_button=Mock(), pi_check_button=Mock(),
             pi_disconnect_button=Mock(), pi_targets=["x"], pi_last_verified=None,
-            _set_file_editing_enabled=Mock(),
+            _set_file_editing_enabled=Mock(), pi_switch_var=Mock(), pi_switch=Mock(),
+            pi_off_pending=False, _set_pi_state=Mock(), _refresh_pi_manager=Mock(),
         )
         CircuitLabApp._drain_remote_events(fake)
         self.assertTrue(fake.remote_uncertain)
@@ -257,8 +258,10 @@ class RemoteUiTests(unittest.TestCase):
     def test_target_switch_changes_run_button_and_stop_action(self):
         fake = SimpleNamespace(
             mode="pi", pi_panel=Mock(), arduino_panel=Mock(), run_button=Mock(),
+            device_menu=Mock(), panel_windows={},
             compile_button=Mock(), upload_button=Mock(), stop_button=Mock(),
             serial_monitor=SimpleNamespace(busy=False), serial_connect_button=Mock(),
+            active_run_id=None, pi_request_id=None,
             _update_target_label=Mock(), _refresh_highlight=Mock(), run_pi_code=Mock(),
             run_code=Mock(),
         )
@@ -278,7 +281,8 @@ class RemoteUiTests(unittest.TestCase):
 
     def test_unsafe_previous_run_requires_user_confirmation(self):
         fake = SimpleNamespace(mode="pi", active_run_id=None, pi_probe=SimpleNamespace(busy=False),
-                               _selected_pi_target=lambda: object(), remote_uncertain=True)
+                               _selected_pi_target=lambda: object(), remote_uncertain=True,
+                               pi_enabled=True)
         with patch("circuit_lab.app.messagebox.askyesno", return_value=False) as confirm:
             CircuitLabApp.run_pi_code(fake)
         confirm.assert_called_once()

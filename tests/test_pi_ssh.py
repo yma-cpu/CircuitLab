@@ -193,6 +193,7 @@ class PiUiLogicTests(unittest.TestCase):
     def test_pi_mode_has_no_local_run_action(self):
         fake = SimpleNamespace(
             mode="pi", pi_panel=Mock(), arduino_panel=Mock(),
+            device_menu=Mock(), panel_windows={},
             run_button=Mock(), compile_button=Mock(), upload_button=Mock(), stop_button=Mock(),
             serial_monitor=SimpleNamespace(busy=False), serial_connect_button=Mock(),
             _update_target_label=Mock(), _refresh_highlight=Mock(), run_pi_code=Mock(),
@@ -209,7 +210,9 @@ class PiUiLogicTests(unittest.TestCase):
         events.put((1, "verified", "接続確認に成功しました。", INFO))
         fake = SimpleNamespace(
             pi_probe=SimpleNamespace(events=events), pi_request_id=1, pi_targets=["x"],
-            pi_cancel_requested=False,
+            pi_cancel_requested=False, pi_manager=None, active_run_mode=None,
+            pi_switch_var=Mock(), _refresh_pi_manager=Mock(),
+            _set_pi_state=lambda state, message: fake.pi_status.configure(text=message),
             target=Mock(), pi_choice=Mock(), pi_add_button=Mock(), pi_edit_button=Mock(),
             pi_delete_button=Mock(), pi_check_button=Mock(), pi_disconnect_button=Mock(),
             pi_status=Mock(), _write_console=Mock(),
@@ -224,6 +227,8 @@ class PiUiLogicTests(unittest.TestCase):
         fake = SimpleNamespace(
             pi_probe=SimpleNamespace(events=events, cancel=Mock()), pi_request_id=2,
             pi_cancel_requested=False, pi_targets=["x"], pi_last_verified=None,
+            active_run_mode=None, pi_switch_var=Mock(), _refresh_pi_manager=Mock(),
+            _set_pi_state=lambda state, message: fake.pi_status.configure(text=message),
             target=Mock(), pi_choice=Mock(), pi_add_button=Mock(), pi_edit_button=Mock(),
             pi_delete_button=Mock(), pi_check_button=Mock(), pi_disconnect_button=Mock(),
             pi_status=Mock(), _write_console=Mock(),

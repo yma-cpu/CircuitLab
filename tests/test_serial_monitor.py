@@ -161,6 +161,7 @@ class SerialUiLogicTests(unittest.TestCase):
             port_choice=Mock(), board_choice=Mock(), available_ports=(), available_boards=(),
             serial_status=Mock(), mode="arduino", active_run_id=None,
             active_run_mode=None, refresh_arduino=Mock(), _append_serial=Mock(),
+            _set_serial_state=Mock(),
         )
         CircuitLabApp._drain_serial_events(fake)
         self.assertEqual(fake.serial_status.configure.call_args.kwargs["style"], "Warning.Console.TLabel")
@@ -199,6 +200,7 @@ class SerialUiLogicTests(unittest.TestCase):
             port_choice=Mock(), board_choice=Mock(), available_ports=(), available_boards=(),
             serial_status=Mock(), mode="arduino", active_run_id=None,
             active_run_mode=None, _start_arduino=Mock(return_value=True),
+            _set_serial_state=Mock(),
         )
         CircuitLabApp._drain_serial_events(fake)
         fake._start_arduino.assert_called_once_with("upload")

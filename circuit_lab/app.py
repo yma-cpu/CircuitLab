@@ -11,7 +11,7 @@ from circuit_lab.editor import CodeEditor
 from circuit_lab.execution import ExecutionManager
 from circuit_lab.project import Project, create_project
 from circuit_lab.remote_python import RemotePythonRunner
-from circuit_lab.panel_layout import clamp_geometry, normalize_panel_layout
+from circuit_lab.panel_layout import clamp_geometry, default_panel_layout, normalize_panel_layout
 from circuit_lab.pi_dialog import PiTargetDialog
 from circuit_lab.pi_targets import targets_from_settings
 from circuit_lab.settings import load_settings, save_settings
@@ -37,6 +37,14 @@ class CircuitLabApp(tk.Tk):
         self.pi_request_id = None
         self.pi_cancel_requested = False
         self.pi_last_verified = None
+        self.pi_enabled = False
+        self.pi_off_pending = False
+        self.pi_state = "off"
+        self._pi_blink_id = None
+        self._pi_blink_visible = True
+        self.pi_manager = None
+        self._manager_refreshing = False
+        self._last_mode = "python"
         self.panel_layout = normalize_panel_layout(self.settings.get("panels"))
         self._restoring_layout = True
         self.panel_frames = {}
@@ -53,6 +61,8 @@ class CircuitLabApp(tk.Tk):
             for name in ("console", "serial")
         }
         self.serial_auto_scroll = tk.BooleanVar(value=True)
+        self.console_auto_scroll = tk.BooleanVar(value=True)
+        self.serial_state = "off"
         self.runner = ExecutionManager()
         self.arduino_runner = ArduinoRunner()
         self.serial_monitor = SerialMonitor()
@@ -77,8 +87,8 @@ class CircuitLabApp(tk.Tk):
         self._loaded_directories = set()
 
         self.title("Circuit Lab - 無題")
-        self.geometry("1024x600")
-        self.minsize(800, 500)
+        self.geometry(f"{min(1100, self.winfo_screenwidth())}x{min(720, self.winfo_screenheight())}")
+        self.minsize(min(800, self.winfo_screenwidth()), min(500, self.winfo_screenheight()))
         self._build_menu()
         self._build_layout()
         self._on_target_changed()
@@ -111,12 +121,27 @@ class CircuitLabApp(tk.Tk):
         project_menu.add_command(label="プロジェクトを閉じる", command=self.close_project)
         project_menu.add_command(label="ツリーを更新", command=self.refresh_tree)
         menu.add_cascade(label="プロジェクト", menu=project_menu)
+        device_menu = tk.Menu(menu, tearoff=False)
+        device_menu.add_command(label="デバイスを登録（Raspberry Pi）...", command=self.add_pi_target)
+        device_menu.add_command(label="登録デバイスの管理...", command=self.manage_pi_targets)
+        device_menu.add_separator()
+        device_menu.add_command(label="Raspberry Pi関連設定...", command=self.manage_pi_targets)
+        device_menu.add_command(label="Pi初回接続の案内", command=self.show_pi_first_connection)
+        device_menu.add_command(label="Arduino関連設定...", command=self.show_arduino_settings)
+        device_menu.add_command(label="デバイスの再検出", command=self.redetect_devices)
+        device_menu.add_command(label="接続診断", command=self.diagnose_device_connection)
+        menu.add_cascade(label="デバイス", menu=device_menu)
+        self.device_menu = device_menu
         theme_menu = tk.Menu(menu, tearoff=False)
         self.theme_choice = tk.StringVar(value=self.settings["theme"])
         theme_menu.add_radiobutton(label="ライト", variable=self.theme_choice, value="light", command=self.change_theme)
         theme_menu.add_radiobutton(label="ダーク", variable=self.theme_choice, value="dark", command=self.change_theme)
         theme_menu.add_radiobutton(label="サイバーパンク", variable=self.theme_choice, value="cyberpunk", command=self.change_theme)
+        theme_menu.add_separator()
+        theme_menu.add_command(label="下部パネルを最大化・復元", command=self.toggle_panel_maximized)
+        theme_menu.add_command(label="初期レイアウトに戻す", command=self.reset_output_layout)
         menu.add_cascade(label="表示", menu=theme_menu)
+        self.menus = (menu, file_menu, project_menu, device_menu, theme_menu)
         self.config(menu=menu)
         for key, action in (("n", self.new_file), ("o", self.open_file), ("s", self.save_file)):
             self.bind_all(f"<Control-{key}>", self._shortcut(action))
@@ -161,6 +186,8 @@ class CircuitLabApp(tk.Tk):
             toolbar, text="下部を隠す", command=self.toggle_output_panel,
         )
         self.panel_toggle_button.pack(side="left", padx=(8, 2))
+        self.panel_max_button = ttk.Button(toolbar, text="下部を最大化", command=self.toggle_panel_maximized)
+        self.panel_max_button.pack(side="left", padx=2)
         self.target_label = ttk.Label(toolbar, text="実行先: この PC", style="Toolbar.TLabel")
         self.target_label.pack(side="right", padx=5)
 
@@ -220,6 +247,9 @@ class CircuitLabApp(tk.Tk):
         ).pack(side="right", padx=2)
         ttk.Button(heading, text="A+", width=3, command=lambda: self.change_panel_font(name, 1)).pack(side="right")
         ttk.Button(heading, text="A-", width=3, command=lambda: self.change_panel_font(name, -1)).pack(side="right")
+        if name == "console":
+            ttk.Button(heading, text="ログ消去", command=self.clear_console_log).pack(side="right", padx=2)
+            ttk.Checkbutton(heading, text="追従", variable=self.console_auto_scroll).pack(side="right", padx=2)
         if name in self.panel_windows:
             ttk.Checkbutton(
                 heading, text="常に手前", variable=self.panel_topmost[name],
@@ -234,7 +264,7 @@ class CircuitLabApp(tk.Tk):
         self.console_label.pack(side="left", padx=5)
         body = ttk.Frame(parent, style="Console.TFrame")
         body.pack(fill="both", expand=True)
-        self.console = tk.Text(body, height=6, wrap="word", state="disabled", font=self.panel_fonts["console"])
+        self.console = tk.Text(body, height=10, wrap="word", state="disabled", font=self.panel_fonts["console"])
         console_scroll = ttk.Scrollbar(body, orient="vertical", command=self.console.yview)
         self.console.configure(yscrollcommand=console_scroll.set)
         self.console.pack(side="left", fill="both", expand=True)
@@ -250,22 +280,25 @@ class CircuitLabApp(tk.Tk):
         self.baud_choice.set("9600")
         self.baud_choice.pack(side="left", padx=(4, 8))
         self.serial_connect_button = ttk.Button(
-            settings, text="接続", command=self.connect_serial, state="disabled",
+            settings, text="ON", command=self.connect_serial, state="disabled", width=4,
         )
         self.serial_connect_button.pack(side="left", padx=2)
         self.serial_disconnect_button = ttk.Button(
-            settings, text="切断", command=self.disconnect_serial, state="disabled",
+            settings, text="OFF", command=self.disconnect_serial, state="disabled", width=4,
         )
         self.serial_disconnect_button.pack(side="left", padx=2)
+        self.serial_led = ttk.Label(settings, text="●", style="Off.ConsoleLed.TLabel")
+        self.serial_led.pack(side="left", padx=(5, 0))
         self.serial_status = ttk.Label(settings, text="未接続", style="Console.TLabel")
         self.serial_status.pack(side="left", padx=8)
         ttk.Checkbutton(
-            settings, text="自動スクロール", variable=self.serial_auto_scroll,
+            settings, text="追従", variable=self.serial_auto_scroll,
         ).pack(side="right", padx=2)
+        ttk.Button(settings, text="ログ消去", command=self.clear_serial_log).pack(side="right", padx=2)
+        self._draw_serial_led()
 
         send_row = ttk.Frame(parent, style="Console.TFrame", padding=(4, 2))
         send_row.pack(side="bottom", fill="x")
-        ttk.Label(send_row, text="送信", style="Console.TLabel").pack(side="left")
         self.serial_input = ttk.Entry(send_row)
         self.serial_input.pack(side="left", fill="x", expand=True, padx=4)
         self.serial_input.bind("<Return>", self.send_serial)
@@ -278,12 +311,11 @@ class CircuitLabApp(tk.Tk):
             send_row, text="送信", command=self.send_serial, state="disabled",
         )
         self.serial_send_button.pack(side="left", padx=2)
-        ttk.Button(send_row, text="ログ消去", command=self.clear_serial_log).pack(side="left", padx=2)
 
         output_frame = ttk.Frame(parent, style="Console.TFrame")
         output_frame.pack(fill="both", expand=True)
         self.serial_text = tk.Text(
-            output_frame, height=5, wrap="word", state="disabled", font=self.panel_fonts["serial"],
+            output_frame, height=10, wrap="word", state="disabled", font=self.panel_fonts["serial"],
         )
         serial_scroll = ttk.Scrollbar(output_frame, orient="vertical", command=self.serial_text.yview)
         self.serial_text.configure(yscrollcommand=serial_scroll.set)
@@ -326,7 +358,15 @@ class CircuitLabApp(tk.Tk):
             self.serial_disconnect_button.configure(state=snapshot["disconnect_state"])
             self.serial_send_button.configure(state=snapshot["send_state"])
             self.baud_choice.configure(state=snapshot["baud_state"])
+            self._draw_serial_led()
         self._set_theme(self.settings["theme"], save=False)
+
+    def _draw_serial_led(self):
+        self.serial_led.configure(style=f"{self.serial_state.title()}.ConsoleLed.TLabel")
+
+    def _set_serial_state(self, state):
+        self.serial_state = state
+        self._draw_serial_led()
 
     def float_panel(self, name):
         if name in self.panel_windows:
@@ -368,6 +408,8 @@ class CircuitLabApp(tk.Tk):
         if self.panel_layout["collapsed"]:
             self.toggle_output_panel()
         self.output_tabs.select(self.panel_frames[name])
+        if name == "serial" and self.mode != "arduino":
+            self.output_tabs.tab(self.panel_frames[name], state="hidden")
         self._save_panel_layout()
 
     def _schedule_geometry_save(self, name):
@@ -398,7 +440,7 @@ class CircuitLabApp(tk.Tk):
         self._save_panel_layout()
 
     def _remember_panel_height(self, _event=None):
-        if not self.panel_layout["collapsed"] and len(self.vertical_pane.panes()) == 2:
+        if not self.panel_layout["collapsed"] and not self.panel_layout.get("maximized") and len(self.vertical_pane.panes()) == 2:
             height = self.vertical_pane.winfo_height() - self.vertical_pane.sashpos(0)
             if height >= 100:
                 self.panel_layout["height"] = height
@@ -407,8 +449,45 @@ class CircuitLabApp(tk.Tk):
     def _set_panel_height(self):
         if len(self.vertical_pane.panes()) == 2:
             full = self.vertical_pane.winfo_height()
-            height = min(self.panel_layout["height"], max(100, full - 180))
+            minimum = self._minimum_panel_height()
+            height = full - 100 if self.panel_layout.get("maximized") else max(self.panel_layout["height"], minimum)
+            height = min(height, max(100, full - 120))
             self.vertical_pane.sashpos(0, full - height)
+
+    def _minimum_panel_height(self):
+        """Use actual font and control sizes; Text's requested height is ten lines."""
+        lines = max(self.panel_fonts[name].metrics("linespace") for name in ("console", "serial"))
+        text_height = max(self.console.winfo_reqheight(), self.serial_text.winfo_reqheight())
+        controls = max(0, self.output_frame.winfo_reqheight() - text_height)
+        chrome = max(0, text_height - 10 * lines)
+        return 10 * lines + controls + chrome + lines
+
+    def toggle_panel_maximized(self):
+        if self.panel_layout["collapsed"]:
+            self.toggle_output_panel()
+        if not self.panel_layout.get("maximized"):
+            self._remember_panel_height()
+        self.panel_layout["maximized"] = not self.panel_layout.get("maximized", False)
+        self.panel_max_button.configure(
+            text="下部を復元" if self.panel_layout["maximized"] else "下部を最大化",
+        )
+        self.after_idle(self._set_panel_height)
+        self._save_panel_layout()
+
+    def reset_output_layout(self):
+        for name in tuple(self.panel_windows):
+            self.dock_panel(name)
+        if self.panel_layout["collapsed"]:
+            self.toggle_output_panel()
+        self.panel_layout = default_panel_layout()
+        for name in ("console", "serial"):
+            self.panel_fonts[name].configure(size=self.panel_layout[name]["font_size"])
+            self.panel_topmost[name].set(False)
+        self.serial_auto_scroll.set(True)
+        self.console_auto_scroll.set(True)
+        self.panel_max_button.configure(text="下部を最大化")
+        self.after_idle(self._set_panel_height)
+        self._save_panel_layout()
 
     def toggle_output_panel(self):
         if self.panel_layout["collapsed"]:
@@ -425,6 +504,8 @@ class CircuitLabApp(tk.Tk):
 
     def _restore_panel_layout(self):
         self._set_panel_height()
+        if self.panel_layout.get("maximized"):
+            self.panel_max_button.configure(text="下部を復元")
         for name in ("console", "serial"):
             if self.panel_layout[name]["floating"]:
                 self.float_panel(name)
@@ -479,26 +560,75 @@ class CircuitLabApp(tk.Tk):
         self.pi_choice.pack(fill="x", pady=3)
         self.pi_choice.bind("<<ComboboxSelected>>", self._on_pi_selected)
         row = ttk.Frame(panel, style="Sidebar.TFrame")
-        row.pack(fill="x")
-        self.pi_add_button = ttk.Button(row, text="登録", command=self.add_pi_target)
-        self.pi_add_button.pack(side="left")
-        self.pi_edit_button = ttk.Button(row, text="編集", command=self.edit_pi_target)
-        self.pi_edit_button.pack(side="left", padx=2)
-        self.pi_delete_button = ttk.Button(row, text="削除", command=self.delete_pi_target)
-        self.pi_delete_button.pack(side="left")
-        row = ttk.Frame(panel, style="Sidebar.TFrame")
-        row.pack(fill="x", pady=(4, 0))
-        self.pi_check_button = ttk.Button(row, text="接続確認", command=self.check_pi_target)
-        self.pi_check_button.pack(side="left")
-        self.pi_disconnect_button = ttk.Button(row, text="切断", command=self.disconnect_pi)
-        self.pi_disconnect_button.pack(side="left", padx=2)
-        self.pi_status = ttk.Label(
-            panel, text="接続確認前", style="Sidebar.TLabel", wraplength=210,
+        row.pack(fill="x", pady=(2, 0))
+        self.pi_led = ttk.Label(row, text="●", style="Off.SidebarLed.TLabel")
+        self.pi_led.pack(side="left", padx=(0, 4))
+        self.pi_led.bind("<Enter>", self._show_pi_tooltip)
+        self.pi_led.bind("<Leave>", self._hide_pi_tooltip)
+        self.pi_tooltip = None
+        self.pi_switch_var = tk.BooleanVar(value=False)
+        self.pi_switch = ttk.Checkbutton(
+            row, text="接続 ON/OFF", variable=self.pi_switch_var, command=self._toggle_pi_connection,
+            style="Sidebar.TCheckbutton",
         )
-        self.pi_status.pack(fill="x", pady=(4, 0))
-        ttk.Button(panel, text="初回接続の案内", command=self.show_pi_first_connection).pack(anchor="w", pady=(3, 0))
+        self.pi_switch.pack(side="left")
+        self.pi_status = ttk.Label(
+            panel, text="OFF", style="Sidebar.TLabel", wraplength=210,
+        )
+        self.pi_status.pack(fill="x", pady=(2, 0))
         self._update_pi_choices()
         panel.pack_forget()
+
+    def _show_pi_tooltip(self, _event=None):
+        if self.pi_tooltip is not None:
+            return
+        tooltip = tk.Toplevel(self)
+        tooltip.overrideredirect(True)
+        tooltip.geometry(f"+{self.pi_led.winfo_rootx() + 18}+{self.pi_led.winfo_rooty() + 18}")
+        ttk.Label(tooltip, text=self.pi_status.cget("text"), padding=5).pack()
+        self.pi_tooltip = tooltip
+
+    def _hide_pi_tooltip(self, _event=None):
+        if self.pi_tooltip is not None:
+            self.pi_tooltip.destroy()
+            self.pi_tooltip = None
+
+    def _set_pi_state(self, state, message):
+        self._hide_pi_tooltip()
+        if self._pi_blink_id is not None:
+            self.after_cancel(self._pi_blink_id)
+            self._pi_blink_id = None
+        self.pi_state = state
+        self.pi_status.configure(
+            text=message,
+            style="Connected.Sidebar.TLabel" if state == "ready" else
+                  "Warning.Sidebar.TLabel" if state == "error" else "Sidebar.TLabel",
+        )
+        self._pi_blink_visible = True
+        self._draw_pi_led()
+        if self.pi_manager is not None:
+            self.pi_manager["status"].configure(text=message)
+        if state == "checking":
+            self._pi_blink_id = self.after(650, self._blink_pi_led)
+
+    def _draw_pi_led(self):
+        state = "off" if self.pi_state == "checking" and not self._pi_blink_visible else self.pi_state
+        self.pi_led.configure(style=f"{state.title()}.SidebarLed.TLabel")
+
+    def _blink_pi_led(self):
+        self._pi_blink_id = None
+        if self.pi_state != "checking":
+            return
+        self._pi_blink_visible = not self._pi_blink_visible
+        self._draw_pi_led()
+        self._pi_blink_id = self.after(650, self._blink_pi_led)
+
+    def _toggle_pi_connection(self):
+        if self.pi_switch_var.get():
+            if not self.check_pi_target():
+                self.pi_switch_var.set(False)
+        elif not self.disconnect_pi():
+            self.pi_switch_var.set(True)
 
     @property
     def mode(self):
@@ -506,6 +636,14 @@ class CircuitLabApp(tk.Tk):
         return "arduino" if selected == "Arduino" else "pi" if selected == "Raspberry Pi" else "python"
 
     def _on_target_changed(self, _event=None):
+        previous = getattr(self, "_last_mode", self.mode)
+        if self.mode != previous and (
+            self.active_run_id is not None or self.serial_monitor.busy or self.pi_request_id is not None
+        ):
+            self.target.set({"python": "このPC（Python）", "arduino": "Arduino", "pi": "Raspberry Pi"}[previous])
+            messagebox.showinfo("対象機器", "実行・通信・接続確認を終了してから切り替えてください。", parent=self)
+            return
+        self._last_mode = self.mode
         if self.mode == "arduino":
             self.pi_panel.pack_forget()
             self.arduino_panel.pack(fill="x")
@@ -524,16 +662,12 @@ class CircuitLabApp(tk.Tk):
                 self.serial_connect_button.configure(state="normal")
         elif self.mode == "python":
             self.stop_button.configure(text="停止")
-            if self.serial_monitor.busy:
-                self.disconnect_serial()
             self.compile_button.pack_forget()
             self.upload_button.pack_forget()
             self.run_button.configure(text="Python を実行", command=self.run_code)
             self.run_button.pack(side="left", padx=2)
             self.serial_connect_button.configure(state="disabled")
         else:
-            if self.serial_monitor.busy:
-                self.disconnect_serial()
             self.run_button.configure(text="Piで実行", command=self.run_pi_code)
             self.run_button.pack(side="left", padx=2)
             self.compile_button.pack_forget()
@@ -542,6 +676,14 @@ class CircuitLabApp(tk.Tk):
             self.serial_connect_button.configure(state="disabled")
         self._update_target_label()
         self._refresh_highlight()
+        self.device_menu.entryconfigure("接続診断", state="disabled" if self.mode == "python" else "normal")
+        if hasattr(self, "output_tabs") and "serial" not in self.panel_windows:
+            self.output_tabs.tab(self.panel_frames["serial"], state="normal" if self.mode == "arduino" else "hidden")
+        elif "serial" in self.panel_windows:
+            if self.mode == "arduino":
+                self.panel_windows["serial"].deiconify()
+            else:
+                self.panel_windows["serial"].withdraw()
 
     def _update_target_label(self, _event=None):
         if self.mode == "arduino":
@@ -581,23 +723,134 @@ class CircuitLabApp(tk.Tk):
             self.pi_choice.current(index)
         else:
             self.pi_choice.set("")
-        state = "normal" if self.pi_targets else "disabled"
-        for button in (self.pi_edit_button, self.pi_delete_button, self.pi_check_button):
-            button.configure(state=state)
+        self.pi_switch.configure(state="normal" if self.pi_targets else "disabled")
         if hasattr(self, "console_label"):
             self._on_pi_selected()
+        self._refresh_pi_manager()
 
     def _on_pi_selected(self, _event=None):
+        if self.pi_request_id is not None or self.active_run_id is not None:
+            return
+        self.pi_enabled = False
         self.pi_last_verified = None
-        self.pi_status.configure(text="接続確認前", style="Sidebar.TLabel")
-        self.pi_disconnect_button.configure(state="disabled", text="切断")
+        self.pi_switch_var.set(False)
+        self._set_pi_state("off", "OFF（接続確認前）")
         self._update_target_label()
+
+    def _refresh_pi_manager(self):
+        manager = self.pi_manager
+        if manager is None:
+            return
+        listing = manager["list"]
+        self._manager_refreshing = True
+        listing.delete(0, tk.END)
+        for target in self.pi_targets:
+            listing.insert(tk.END, f"{target.name}  —  {target.host}")
+        index = self.pi_choice.current()
+        if 0 <= index < len(self.pi_targets):
+            listing.selection_set(index)
+        self._manager_refreshing = False
+        busy = self.pi_request_id is not None or self.active_run_id is not None
+        manager["edit"].configure(state="normal" if self.pi_targets and not busy else "disabled")
+        manager["delete"].configure(state="normal" if self.pi_targets and not busy else "disabled")
+        manager["check"].configure(state="normal" if self.pi_targets and not busy else "disabled")
+        manager["add"].configure(state="disabled" if busy else "normal")
+        manager["status"].configure(text=self.pi_status.cget("text"))
+
+    def _select_manager_target(self, _event=None):
+        if self.pi_manager is None or self._manager_refreshing or self.pi_request_id is not None or self.active_run_id is not None:
+            return
+        selected = self.pi_manager["list"].curselection()
+        if selected and selected[0] != self.pi_choice.current():
+            self.pi_choice.current(selected[0])
+            self._on_pi_selected()
+
+    def manage_pi_targets(self):
+        if self.pi_manager is not None:
+            self.pi_manager["window"].lift()
+            return
+        window = tk.Toplevel(self)
+        window.title("登録デバイスの管理")
+        window.geometry("460x330")
+        window.minsize(340, 240)
+        body = ttk.Frame(window, padding=8)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="登録済み Raspberry Pi", style="TLabel").pack(anchor="w")
+        listing = tk.Listbox(body, height=8, exportselection=False)
+        listing.pack(fill="both", expand=True, pady=5)
+        listing.bind("<<ListboxSelect>>", self._select_manager_target)
+        status = ttk.Label(body, text="", wraplength=420)
+        status.pack(fill="x")
+        row = ttk.Frame(body)
+        row.pack(fill="x", pady=(6, 0))
+        add = ttk.Button(row, text="登録", command=self.add_pi_target)
+        edit = ttk.Button(row, text="編集", command=self.edit_pi_target)
+        delete = ttk.Button(row, text="削除", command=self.delete_pi_target)
+        check = ttk.Button(row, text="接続確認", command=self.diagnose_pi_connection)
+        for button in (add, edit, delete, check):
+            button.pack(side="left", padx=2)
+        ttk.Button(row, text="閉じる", command=lambda: self._close_pi_manager()).pack(side="right")
+        self.pi_manager = {"window": window, "list": listing, "status": status,
+                           "add": add, "edit": edit, "delete": delete, "check": check}
+        window.protocol("WM_DELETE_WINDOW", self._close_pi_manager)
+        self._theme_pi_manager()
+        self._refresh_pi_manager()
+
+    def _theme_pi_manager(self):
+        if self.pi_manager is None:
+            return
+        colors = THEMES[self.settings["theme"]]
+        self.pi_manager["window"].configure(background=colors["background"])
+        self.pi_manager["list"].configure(
+            background=colors["sidebar_background"], foreground=colors["foreground"],
+            selectbackground=colors["accent"],
+            selectforeground=colors["background"] if self.settings["theme"] == "cyberpunk"
+                             else colors["foreground"],
+        )
+
+    def _close_pi_manager(self):
+        if self.pi_manager is not None:
+            self.pi_manager["window"].destroy()
+            self.pi_manager = None
+
+    def show_arduino_settings(self):
+        if self.active_run_id is not None or self.pi_request_id is not None:
+            return
+        self.target.set("Arduino")
+        self._on_target_changed()
+        self.port_choice.focus_set()
+
+    def redetect_devices(self):
+        if self.active_run_id is not None or self.serial_monitor.busy or self.pi_request_id is not None:
+            return
+        if self.mode == "pi":
+            self.diagnose_pi_connection()
+        else:
+            self.show_arduino_settings()
+            self.refresh_arduino()
+
+    def diagnose_pi_connection(self):
+        if self._selected_pi_target() is None:
+            self.manage_pi_targets()
+            return
+        if self.mode != "pi":
+            self.target.set("Raspberry Pi")
+            self._on_target_changed()
+        self.check_pi_target()
+
+    def diagnose_device_connection(self):
+        if self.mode == "arduino":
+            self.refresh_arduino()
+        elif self.mode == "pi":
+            self.diagnose_pi_connection()
 
     def _save_pi_targets(self):
         self.settings["pi_targets"] = [target.to_dict() for target in self.pi_targets]
         self._save_settings()
 
     def add_pi_target(self):
+        if self.pi_request_id is not None or self.active_run_id is not None:
+            return
         target = PiTargetDialog(self).result
         if target is None:
             return
@@ -607,7 +860,7 @@ class CircuitLabApp(tk.Tk):
 
     def edit_pi_target(self):
         old = self._selected_pi_target()
-        if old is None or self.pi_probe.busy:
+        if old is None or self.pi_probe.busy or self.active_run_id is not None:
             return
         target = PiTargetDialog(self, old).result
         if target is None:
@@ -619,7 +872,7 @@ class CircuitLabApp(tk.Tk):
 
     def delete_pi_target(self):
         target = self._selected_pi_target()
-        if target is None or self.pi_probe.busy:
+        if target is None or self.pi_probe.busy or self.active_run_id is not None:
             return
         if not messagebox.askyesno("接続先の削除", f"{target.name} を登録一覧から削除しますか？", parent=self):
             return
@@ -640,32 +893,48 @@ class CircuitLabApp(tk.Tk):
     def check_pi_target(self):
         target = self._selected_pi_target()
         if self.mode != "pi" or target is None or self.pi_probe.busy or self.active_run_id is not None:
-            return
+            return False
         try:
             self.pi_request_id = self.pi_probe.start(target)
         except (RuntimeError, ValueError) as error:
-            self.pi_status.configure(text=str(error), style="Warning.Sidebar.TLabel")
-            return
+            self.pi_enabled = False
+            self.pi_switch_var.set(False)
+            self._set_pi_state("error", str(error))
+            return False
+        self.pi_enabled = False
         self.pi_last_verified = None
         self.pi_cancel_requested = False
-        self.pi_status.configure(text="SSH接続を確認中...", style="Sidebar.TLabel")
-        self.pi_check_button.configure(state="disabled")
+        self.pi_switch_var.set(True)
+        self._set_pi_state("checking", "SSH接続を確認中...")
         self.pi_choice.configure(state="disabled")
-        self.pi_add_button.configure(state="disabled")
-        self.pi_edit_button.configure(state="disabled")
-        self.pi_delete_button.configure(state="disabled")
-        self.pi_disconnect_button.configure(state="normal", text="中断")
         self.target.configure(state="disabled")
+        self._refresh_pi_manager()
+        return True
 
     def disconnect_pi(self):
+        if self.active_run_mode == "pi":
+            if not messagebox.askyesno(
+                "Piで実行中", "Piのプログラムへ停止を要求し、終了結果を待ってから接続利用を解除しますか？"
+                "通信が切れた場合は停止を確認できません。", parent=self,
+            ):
+                return False
+            self.pi_off_pending = True
+            self.pi_enabled = False
+            self.remote_runner.stop()
+            self._set_pi_state("checking", "停止確認中（SSH接続は維持していません）")
+            self.pi_switch.configure(state="disabled")
+            return True
         if self.pi_request_id is not None:
             self.pi_cancel_requested = True
             self.pi_probe.cancel()
-            self.pi_status.configure(text="接続確認を中断中...", style="Sidebar.TLabel")
-            return
+            self.pi_enabled = False
+            self._set_pi_state("checking", "接続確認を中断中...")
+            return True
+        self.pi_enabled = False
         self.pi_last_verified = None
-        self.pi_status.configure(text="確認結果を解除しました", style="Sidebar.TLabel")
-        self.pi_disconnect_button.configure(state="disabled", text="切断")
+        self.pi_switch_var.set(False)
+        self._set_pi_state("off", "OFF（登録情報は保持）")
+        return True
 
     def _drain_pi_events(self):
         try:
@@ -679,16 +948,11 @@ class CircuitLabApp(tk.Tk):
                 self.pi_request_id = None
                 self.target.configure(state="readonly")
                 self.pi_choice.configure(state="readonly")
-                self.pi_add_button.configure(state="normal")
-                enabled = "normal" if self.pi_targets else "disabled"
-                for button in (self.pi_edit_button, self.pi_delete_button, self.pi_check_button):
-                    button.configure(state=enabled)
                 self.pi_last_verified = info if kind == "verified" else None
-                self.pi_disconnect_button.configure(
-                    state="normal" if info else "disabled", text="切断/解除" if info else "切断",
-                )
+                self.pi_enabled = info is not None and kind == "verified"
+                self.pi_switch_var.set(self.pi_enabled)
                 if info:
-                    self.pi_status.configure(text="最終確認: 成功（持続接続なし）", style="Connected.Sidebar.TLabel")
+                    self._set_pi_state("ready", "利用可能（最終確認済み・持続接続なし）")
                     self._write_console(
                         "[Raspberry Pi] 接続確認に成功しました（接続は維持していません）。\n"
                         + "\n".join(f"{label}: {info[key]}" for label, key in (
@@ -698,9 +962,9 @@ class CircuitLabApp(tk.Tk):
                         )) + "\n"
                     )
                 else:
-                    style = "Sidebar.TLabel" if kind == "cancelled" else "Warning.Sidebar.TLabel"
-                    self.pi_status.configure(text=message, style=style)
+                    self._set_pi_state("off" if kind == "cancelled" else "error", message)
                     self._write_console(f"[Raspberry Pi] {message}\n")
+                self._refresh_pi_manager()
         except queue.Empty:
             pass
 
@@ -723,6 +987,7 @@ class CircuitLabApp(tk.Tk):
         self.serial_closing = False
         self._serial_error_seen = False
         self.serial_status.configure(text=f"接続中... {port.address}", style="Console.TLabel")
+        self._set_serial_state("checking")
         self.serial_connect_button.configure(state="disabled")
         self.serial_disconnect_button.configure(state="normal")
         self.serial_send_button.configure(state="disabled")
@@ -737,6 +1002,7 @@ class CircuitLabApp(tk.Tk):
             return
         self.serial_closing = True
         self.serial_status.configure(text="切断中...", style="Console.TLabel")
+        self._set_serial_state("checking")
         self.serial_disconnect_button.configure(state="disabled")
         self.serial_send_button.configure(state="disabled")
         self.serial_monitor.disconnect()
@@ -749,6 +1015,7 @@ class CircuitLabApp(tk.Tk):
             self.serial_monitor.send(message, self.serial_ending.get())
         except (RuntimeError, ValueError) as error:
             self.serial_status.configure(text=str(error), style="Warning.Console.TLabel")
+            self._set_serial_state("error")
             return
         self.serial_input.delete(0, "end")
 
@@ -795,6 +1062,7 @@ class CircuitLabApp(tk.Tk):
             if kind == "connected":
                 if not self.serial_closing:
                     self.serial_status.configure(text=f"接続中: {value}", style="Connected.Console.TLabel")
+                    self._set_serial_state("ready")
                     self.serial_send_button.configure(state="normal")
             elif kind == "data":
                 self._append_serial(value)
@@ -802,6 +1070,7 @@ class CircuitLabApp(tk.Tk):
                 self._serial_error_seen = True
                 self._append_serial(f"\n[通信エラー] {value}\n")
                 self.serial_status.configure(text="通信エラー", style="Warning.Console.TLabel")
+                self._set_serial_state("error")
             elif kind == "done":
                 _status, expected = value
                 self.serial_closing = False
@@ -821,14 +1090,17 @@ class CircuitLabApp(tk.Tk):
                     )
                 if expected:
                     self.serial_status.configure(text="切断しました", style="Console.TLabel")
+                    self._set_serial_state("off")
                 elif self._serial_error_seen:
                     self.serial_status.configure(
                         text="通信エラー。ポートを確認してください。", style="Warning.Console.TLabel",
                     )
+                    self._set_serial_state("error")
                 else:
                     self.serial_status.configure(
                         text="接続が切れました。USBを確認してください。", style="Warning.Console.TLabel",
                     )
+                    self._set_serial_state("error")
                 if not expected and self.mode == "arduino" and not self.serial_upload_pending:
                     self.refresh_arduino()
                 if self.serial_upload_pending:
@@ -941,9 +1213,16 @@ class CircuitLabApp(tk.Tk):
 
     def _set_theme(self, theme_name, save=True):
         apply_theme(self, self.editor, self.console, self.tree, theme_name, self.serial_text)
+        colors = THEMES[theme_name]
+        for menu in self.menus:
+            menu.configure(background=colors["background"], foreground=colors["foreground"],
+                           activebackground=colors["accent"], activeforeground=colors["background"])
         for window in self.panel_windows.values():
             window.configure(background=THEMES[theme_name]["background"])
         self.settings["theme"] = theme_name
+        self._draw_pi_led()
+        self._draw_serial_led()
+        self._theme_pi_manager()
         self.theme_choice.set(theme_name)
         self._refresh_highlight()
         if save:
@@ -1114,8 +1393,18 @@ class CircuitLabApp(tk.Tk):
         except (OSError, UnicodeError) as error:
             messagebox.showerror("開けません", str(error), parent=self)
             return
-        self.path = path
         language = file_mode(path)
+        changes_mode = language == "arduino" and self.mode != "arduino" or (
+            language == "python" and self.mode == "arduino"
+        )
+        if changes_mode and (
+            getattr(getattr(self, "serial_monitor", None), "busy", False)
+            or getattr(self, "active_run_id", None) is not None
+            or getattr(self, "pi_request_id", None) is not None
+        ):
+            messagebox.showinfo("ファイルを開く", "実行・通信・接続確認を終了してから対象機器を切り替えてください。", parent=self)
+            return
+        self.path = path
         if language:
             self.target.set("Arduino" if language == "arduino" else "Raspberry Pi" if self.mode == "pi" else "このPC（Python）")
             self._on_target_changed()
@@ -1204,8 +1493,16 @@ class CircuitLabApp(tk.Tk):
             self.console.delete("1.0", f"1.0+{remove}c")
             self.console_log_chars -= len(removed)
             self.console_log_lines -= removed.count("\n")
-        self.console.see("end")
+        if self.console_auto_scroll.get():
+            self.console.see("end")
         self.console.configure(state="disabled")
+
+    def clear_console_log(self):
+        self.console.configure(state="normal")
+        self.console.delete("1.0", "end")
+        self.console.configure(state="disabled")
+        self.console_log_chars = 0
+        self.console_log_lines = 0
 
     def run_code(self):
         if self.mode != "python":
@@ -1249,6 +1546,9 @@ class CircuitLabApp(tk.Tk):
         if target is None:
             messagebox.showinfo("Piで実行", "左側でRaspberry Piの接続先を選んでください。", parent=self)
             return
+        if not self.pi_enabled:
+            messagebox.showinfo("Piで実行", "接続をONにして確認を完了してください。", parent=self)
+            return
         if self.remote_uncertain:
             if not messagebox.askyesno(
                 "前回の停止を確認", "前回のSSH通信が切れ、Pi側の停止を確認できませんでした。"
@@ -1282,9 +1582,7 @@ class CircuitLabApp(tk.Tk):
         self.stop_button.configure(state="normal", text="Piの実行を停止")
         self.target.configure(state="disabled")
         self.pi_choice.configure(state="disabled")
-        for button in (self.pi_add_button, self.pi_edit_button, self.pi_delete_button,
-                       self.pi_check_button, self.pi_disconnect_button):
-            button.configure(state="disabled")
+        self._refresh_pi_manager()
         self._set_file_editing_enabled(False)
         self._show_panel("console")
 
@@ -1407,19 +1705,25 @@ class CircuitLabApp(tk.Tk):
                 if status == "unknown":
                     self.remote_uncertain = True
                     self._write_console("[停止を確認できません。Pi側で対象プロセスを確認してください。]\n")
+                    self.pi_enabled = False
+                    self.pi_switch_var.set(False)
+                    self._set_pi_state("error", "通信切断：Piの停止状態は不明")
+                elif status == "failed" and exit_code is None:
+                    self.pi_enabled = False
+                    self.pi_switch_var.set(False)
+                    self._set_pi_state("error", "Piへの転送または実行を確認できません")
                 self.active_run_id = None
                 self.active_run_mode = None
                 self.run_button.configure(state="normal")
                 self.stop_button.configure(state="disabled")
                 self.target.configure(state="readonly")
                 self.pi_choice.configure(state="readonly")
-                self.pi_add_button.configure(state="normal")
-                enabled = "normal" if self.pi_targets else "disabled"
-                for button in (self.pi_edit_button, self.pi_delete_button, self.pi_check_button):
-                    button.configure(state=enabled)
-                self.pi_disconnect_button.configure(
-                    state="normal" if self.pi_last_verified else "disabled",
-                )
+                self.pi_switch.configure(state="normal" if self.pi_targets else "disabled")
+                if self.pi_off_pending:
+                    self.pi_off_pending = False
+                    if status != "unknown":
+                        self.disconnect_pi()
+                self._refresh_pi_manager()
                 self._set_file_editing_enabled(True)
         if self.remote_runner.dropped_chunks != self._remote_dropped_seen:
             self._write_console("[出力が多いため一部を省略しました。]\n")

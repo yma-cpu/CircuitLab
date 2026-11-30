@@ -22,6 +22,8 @@ THEMES = {
         "preprocessor": "#7c3aed",
         "border": "#d1d5db",
         "warning": "#b91c1c",
+        "led_off": "#6b7280", "led_checking": "#a16207",
+        "led_ready": "#15803d", "led_error": "#b91c1c",
     },
     "dark": {
         "background": "#20252b",
@@ -43,6 +45,8 @@ THEMES = {
         "preprocessor": "#93c5fd",
         "border": "#444e58",
         "warning": "#ff8ca7",
+        "led_off": "#64748b", "led_checking": "#fbbf24",
+        "led_ready": "#4ade80", "led_error": "#fb7185",
     },
     "cyberpunk": {
         "background": "#090E14",
@@ -64,6 +68,8 @@ THEMES = {
         "preprocessor": "#00E5D0",
         "border": "#24505B",
         "warning": "#FF537E",
+        "led_off": "#607583", "led_checking": "#f9c74f",
+        "led_ready": "#00e5d0", "led_error": "#ff537e",
     },
 }
 
@@ -88,6 +94,12 @@ def apply_theme(root, editor, console, tree, theme_name, serial_text=None):
     style.configure("Sidebar.TLabel", background=colors["sidebar_background"], foreground=colors["muted"])
     style.configure("Connected.Sidebar.TLabel", background=colors["sidebar_background"], foreground=colors["accent"])
     style.configure("Warning.Sidebar.TLabel", background=colors["sidebar_background"], foreground=colors["warning"])
+    for state, key in (("Off", "led_off"), ("Checking", "led_checking"),
+                       ("Ready", "led_ready"), ("Error", "led_error")):
+        style.configure(f"{state}.SidebarLed.TLabel", background=colors["sidebar_background"],
+                        foreground=colors[key], font=("TkDefaultFont", 13, "bold"))
+        style.configure(f"{state}.ConsoleLed.TLabel", background=colors["console_background"],
+                        foreground=colors[key], font=("TkDefaultFont", 13, "bold"))
     style.configure(
         "Console.TFrame", background=colors["console_background"],
         borderwidth=1 if industrial else 0, relief="solid" if industrial else "flat",
@@ -102,7 +114,8 @@ def apply_theme(root, editor, console, tree, theme_name, serial_text=None):
     )
     style.map(
         "TButton", background=[("active", colors["accent"])],
-        foreground=[("active", colors["background"] if industrial else colors["foreground"])],
+        foreground=[("disabled", colors["muted"]),
+                    ("active", colors["background"] if industrial else colors["foreground"])],
     )
     style.configure("TPanedwindow", background=colors["border"] if industrial else colors["background"])
     style.configure(
@@ -123,6 +136,9 @@ def apply_theme(root, editor, console, tree, theme_name, serial_text=None):
         foreground=colors["foreground"],
     )
     style.map("TCheckbutton", background=[("active", colors["console_background"])])
+    style.configure("Sidebar.TCheckbutton", background=colors["sidebar_background"], foreground=colors["foreground"])
+    style.map("Sidebar.TCheckbutton", background=[("active", colors["sidebar_background"])],
+              foreground=[("disabled", colors["muted"])])
     style.configure(
         "TEntry", fieldbackground=colors["button_background"],
         foreground=colors["foreground"], insertcolor=colors["foreground"],
@@ -141,11 +157,14 @@ def apply_theme(root, editor, console, tree, theme_name, serial_text=None):
     )
     style.map(
         "TCombobox",
-        fieldbackground=[("readonly", colors["button_background"])],
-        foreground=[("readonly", colors["foreground"])],
+        fieldbackground=[("disabled", colors["sidebar_background"]),
+                         ("readonly", colors["button_background"])],
+        foreground=[("disabled", colors["muted"]), ("readonly", colors["foreground"])],
         selectbackground=[("readonly", colors["button_background"])],
         selectforeground=[("readonly", colors["foreground"])],
     )
+    style.configure("Vertical.TScrollbar", background=colors["button_background"],
+                    troughcolor=colors["sidebar_background"], arrowcolor=colors["foreground"])
     root.option_add("*TCombobox*Listbox.background", colors["button_background"])
     root.option_add("*TCombobox*Listbox.foreground", colors["foreground"])
     root.option_add("*TCombobox*Listbox.selectBackground", colors["accent"])

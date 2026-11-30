@@ -18,6 +18,7 @@ class PanelSettingsTests(unittest.TestCase):
             panels = default_panel_layout()
             panels["console"].update({"floating": True, "font_size": 13})
             panels["collapsed"] = True
+            panels["maximized"] = True
             save_settings({"theme": "light", "last_project": None, "panels": panels}, path)
             self.assertEqual(load_settings(path)["panels"], panels)
 
@@ -29,6 +30,7 @@ class PanelSettingsTests(unittest.TestCase):
         })
         self.assertEqual(panels["height"], 180)
         self.assertFalse(panels["collapsed"])
+        self.assertFalse(panels["maximized"])
         self.assertEqual(panels["console"], default_panel_layout()["console"])
         self.assertEqual(panels["serial"]["font_size"], 16)
         self.assertTrue(panels["serial"]["topmost"])
@@ -63,10 +65,12 @@ class PanelTransitionTests(unittest.TestCase):
         notebook = NotebookStub()
         fake = SimpleNamespace(
             output_tabs=notebook, panel_frames={}, panel_windows={},
-            _build_console_panel=Mock(), _build_serial_tab=Mock(),
+            _build_console_panel=Mock(), _build_serial_tab=Mock(), console_auto_scroll=Mock(),
+            clear_console_log=Mock(),
         )
         with patch("circuit_lab.app.ttk.Frame", side_effect=lambda *_a, **_k: Mock()):
-            with patch("circuit_lab.app.ttk.Button", side_effect=lambda *_a, **_k: Mock()):
+            with patch("circuit_lab.app.ttk.Button", side_effect=lambda *_a, **_k: Mock()), \
+                 patch("circuit_lab.app.ttk.Checkbutton", side_effect=lambda *_a, **_k: Mock()):
                 CircuitLabApp._create_panel(fake, "console", notebook)
                 CircuitLabApp._create_panel(fake, "serial", notebook)
                 self.assertEqual(
@@ -115,6 +119,7 @@ class PanelTransitionTests(unittest.TestCase):
         snapshot = CircuitLabApp._panel_snapshot(fake, "serial")
         fake.serial_text = Mock()
         fake._set_theme = Mock()
+        fake._draw_serial_led = Mock()
         fake.settings = {"theme": "dark"}
         CircuitLabApp._restore_panel_view(fake, "serial", snapshot)
         fake.serial_text.insert.assert_called_once_with("1.0", "[12:00] hello\n")

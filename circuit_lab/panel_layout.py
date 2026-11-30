@@ -6,6 +6,7 @@ import re
 def default_panel_layout():
     return {
         "collapsed": False,
+        "maximized": False,
         "height": 180,
         "console": {"floating": False, "geometry": "640x360+80+80", "topmost": False, "font_size": 10},
         "serial": {"floating": False, "geometry": "720x420+100+100", "topmost": False, "font_size": 10},
@@ -17,6 +18,7 @@ def normalize_panel_layout(value):
     if not isinstance(value, dict):
         return result
     result["collapsed"] = value.get("collapsed") is True
+    result["maximized"] = value.get("maximized") is True
     height = value.get("height")
     if type(height) is int and 100 <= height <= 2000:
         result["height"] = height

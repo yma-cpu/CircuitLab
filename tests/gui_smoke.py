@@ -1,8 +1,9 @@
 """Run explicitly on a desktop: python3.12 tests/gui_smoke.py"""
 
 import sys
+import queue
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -26,13 +27,65 @@ def main():
                 app._on_target_changed()
                 app.update()
                 assert app.mode == "pi"
+                assert "デバイス" in [app.menus[0].entrycget(i, "label") for i in range(app.menus[0].index("end") + 1)]
                 assert app.pi_panel.winfo_manager() == "pack"
                 assert app.run_button.winfo_manager() == "pack"
                 assert app.run_button.cget("text") == "Piで実行"
                 assert "作業用Pi" in app.target_label.cget("text")
+                app.manage_pi_targets()
+                app.update()
+                assert app.pi_manager["list"].size() == 1
+                second = validate_target("予備Pi", "backup.local", 22, "maker", "", "/home/maker/CircuitLab")
+                with patch("circuit_lab.app.PiTargetDialog", return_value=Mock(result=second)):
+                    app.pi_manager["add"].invoke()
+                assert app.pi_manager["list"].size() == 2
+                edited = validate_target("更新済みPi", "backup.local", 22, "maker", "", "/home/maker/CircuitLab", target_id=second.id)
+                with patch("circuit_lab.app.PiTargetDialog", return_value=Mock(result=edited)):
+                    app.pi_manager["edit"].invoke()
+                assert app.pi_targets[1].name == "更新済みPi"
+                with patch("circuit_lab.app.messagebox.askyesno", return_value=True):
+                    app.pi_manager["delete"].invoke()
+                assert len(app.pi_targets) == 1
+                app._close_pi_manager()
+                probe = Mock(busy=False, events=queue.Queue())
+                probe.start.return_value = 42
+                app.pi_probe = probe
+                app.pi_switch_var.set(True)
+                app._toggle_pi_connection()
+                assert app.pi_state == "checking" and app._pi_blink_id is not None
+                probe.events.put((42, "verified", "接続確認に成功しました。", {
+                    "hostname": "pi", "os": "Linux", "arch": "aarch64", "python": "3.12",
+                    "user": "maker", "home": "/home/maker",
+                }))
+                app._drain_pi_events()
+                assert app.pi_enabled and app.pi_state == "ready" and app._pi_blink_id is None
+                app.pi_switch_var.set(False)
+                app._toggle_pi_connection()
+                assert not app.pi_enabled and app.pi_state == "off" and len(app.pi_targets) == 1
+                probe.start.return_value = 43
+                app.pi_switch_var.set(True)
+                app._toggle_pi_connection()
+                probe.events.put((43, "auth_failed", "公開鍵認証に失敗しました。", None))
+                app._drain_pi_events()
+                assert app.pi_state == "error" and not app.pi_enabled
+                app.geometry("1024x600")
+                app.update()
+                app._set_panel_height()
+                app.update()
+                assert app.console.winfo_height() >= 10 * app.panel_fonts["console"].metrics("linespace")
                 app.target.set("Arduino")
                 app._on_target_changed()
                 assert app.arduino_panel.winfo_manager() == "pack"
+                app.output_tabs.select(app.panel_frames["serial"])
+                app.update()
+                app._set_panel_height()
+                app.update()
+                assert app.serial_text.winfo_height() >= 10 * app.panel_fonts["serial"].metrics("linespace")
+                app.geometry("1366x768")
+                app.update()
+                app._set_panel_height()
+                app.update()
+                assert app.serial_text.winfo_height() >= 10 * app.panel_fonts["serial"].metrics("linespace")
                 app.target.set("このPC（Python）")
                 app._on_target_changed()
                 assert app.mode == "python"
@@ -62,6 +115,7 @@ def main():
                 assert app.serial_status.cget("style") == "Connected.Console.TLabel"
                 app.dock_panel("serial")
                 app.dock_panel("console")
+                assert app.output_tabs.tab(app.panel_frames["serial"], "state") == "hidden"
                 assert app.serial_status.cget("style") == "Connected.Console.TLabel"
                 assert [app.output_tabs.tab(tab, "text") for tab in app.output_tabs.tabs()] == [
                     "コンソール", "シリアルモニター",
@@ -70,6 +124,15 @@ def main():
                 app.toggle_output_panel()
                 app.update()
                 assert not app.panel_layout["collapsed"]
+                app.toggle_panel_maximized()
+                app.update()
+                assert app.panel_layout["maximized"]
+                app.toggle_panel_maximized()
+                app.reset_output_layout()
+                app.update()
+                assert not app.panel_layout["maximized"]
+                assert "console smoke" in app.console.get("1.0", "end")
+                assert "serial smoke" in app.serial_text.get("1.0", "end")
                 assert len(app.panel_windows) == 0
             finally:
                 if app.winfo_exists():

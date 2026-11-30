@@ -15,8 +15,10 @@ class ArduinoModeTests(unittest.TestCase):
             mode="arduino", run_button=Mock(), compile_button=Mock(),
             upload_button=Mock(), _update_target_label=Mock(), _refresh_highlight=Mock(),
             serial_monitor=SimpleNamespace(busy=False), active_run_id=None,
+            pi_request_id=None,
             serial_connect_button=Mock(), stop_button=Mock(),
             pi_panel=Mock(), arduino_panel=Mock(),
+            device_menu=Mock(), panel_windows={},
             run_code=Mock(), run_pi_code=Mock(),
         )
         CircuitLabApp._on_target_changed(fake)
@@ -58,7 +60,7 @@ class ArduinoModeTests(unittest.TestCase):
             path = Path(temporary) / "Blink.ino"
             path.write_text("void setup() {}\n", encoding="utf-8")
             fake = SimpleNamespace(
-                active_run_mode=None, path=None, target=Mock(),
+                active_run_mode=None, path=None, target=Mock(), mode="python",
                 _on_target_changed=Mock(), _replace_text=Mock(),
             )
             CircuitLabApp._open_path(fake, path, confirmed=True)
