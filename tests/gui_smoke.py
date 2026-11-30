@@ -78,6 +78,15 @@ def main():
                 }))
                 app._drain_pi_events()
                 assert app.pi_enabled and app.pi_state == "ready" and app._pi_blink_id is None
+                app.open_pi_tools()
+                app.update()
+                assert app.pi_tools_window is not None
+                assert str(app.pi_tools_window.on_button.cget("state")) == "normal"
+                assert app.pi_tools_window.pin_position.cget("text") == "物理ピン11番"
+                for theme in ("light", "cyberpunk", "dark"):
+                    app._set_theme(theme, save=False)
+                    assert app.pi_tools_window.cget("background") == THEMES[theme]["background"]
+                app.close_pi_tools()
                 app.pi_switch_var.set(False)
                 app._toggle_pi_connection()
                 assert not app.pi_enabled and app.pi_state == "off" and len(app.pi_targets) == 1

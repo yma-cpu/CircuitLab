@@ -1,5 +1,6 @@
 import queue
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -17,6 +18,8 @@ from circuit_lab.panel_layout import (
 )
 from circuit_lab.pi_dialog import PiTargetDialog
 from circuit_lab.pi_targets import targets_from_settings
+from circuit_lab.pi_tools import PiToolRunner
+from circuit_lab.pi_tools_window import PiToolsWindow, format_system_info
 from circuit_lab.settings import load_settings, save_settings
 from circuit_lab.serial_monitor import BAUD_RATES, SerialMonitor
 from circuit_lab.sketch import file_mode, sketch_folder, sketch_save_path
@@ -35,6 +38,13 @@ class CircuitLabApp(tk.Tk):
         self.pi_targets = targets_from_settings(self.settings.get("pi_targets", []))
         self.pi_probe = SshProbe()
         self.remote_runner = RemotePythonRunner()
+        self.pi_tool_runner = PiToolRunner()
+        self.pi_tool_request_id = None
+        self.pi_tool_operation = None
+        self.pi_tool_off_pending = False
+        self.pi_tool_close_pending = False
+        self.pi_tool_uncertain = False
+        self.pi_tools_window = None
         self.remote_uncertain = False
         self._remote_dropped_seen = 0
         self.pi_request_id = None
@@ -133,6 +143,7 @@ class CircuitLabApp(tk.Tk):
         device_menu.add_command(label="登録デバイスの管理...", command=self.manage_pi_targets)
         device_menu.add_separator()
         device_menu.add_command(label="Raspberry Pi関連設定...", command=self.manage_pi_targets)
+        device_menu.add_command(label="GPIO / Pi情報...", command=self.open_pi_tools)
         device_menu.add_command(label="Pi初回接続の案内", command=self.show_pi_first_connection)
         device_menu.add_command(label="Arduino関連設定...", command=self.show_arduino_settings)
         device_menu.add_command(label="デバイスの再検出", command=self.redetect_devices)
@@ -612,6 +623,7 @@ class CircuitLabApp(tk.Tk):
             panel, text="OFF", style="Sidebar.TLabel", wraplength=210,
         )
         self.pi_status.pack(fill="x", pady=(2, 0))
+        ttk.Button(panel, text="GPIO / Pi情報...", command=self.open_pi_tools).pack(anchor="w", pady=(4, 0))
         self._update_pi_choices()
         panel.pack_forget()
 
@@ -646,6 +658,8 @@ class CircuitLabApp(tk.Tk):
             self.pi_manager["status"].configure(text=message)
         if state == "checking":
             self._pi_blink_id = self.after(650, self._blink_pi_led)
+        if getattr(self, "pi_tools_window", None) is not None:
+            self.pi_tools_window.update_controls()
 
     def _draw_pi_led(self):
         state = "off" if self.pi_state == "checking" and not self._pi_blink_visible else self.pi_state
@@ -675,6 +689,7 @@ class CircuitLabApp(tk.Tk):
         previous = getattr(self, "_last_mode", self.mode)
         if self.mode != previous and (
             self.active_run_id is not None or self.serial_monitor.busy or self.pi_request_id is not None
+            or getattr(getattr(self, "pi_tool_runner", None), "busy", False)
         ):
             self.target.set({"python": "このPC（Python）", "arduino": "Arduino", "pi": "Raspberry Pi"}[previous])
             messagebox.showinfo("対象機器", "実行・通信・接続確認を終了してから切り替えてください。", parent=self)
@@ -713,6 +728,7 @@ class CircuitLabApp(tk.Tk):
         self._update_target_label()
         self._refresh_highlight()
         self.device_menu.entryconfigure("接続診断", state="disabled" if self.mode == "python" else "normal")
+        self.device_menu.entryconfigure("GPIO / Pi情報...", state="normal" if self.mode == "pi" else "disabled")
         if hasattr(self, "output_tabs") and "serial" not in self.panel_windows:
             self.output_tabs.tab(self.panel_frames["serial"], state="normal" if self.mode == "arduino" else "hidden")
         elif "serial" in self.panel_windows:
@@ -765,7 +781,7 @@ class CircuitLabApp(tk.Tk):
         self._refresh_pi_manager()
 
     def _on_pi_selected(self, _event=None):
-        if self.pi_request_id is not None or self.active_run_id is not None:
+        if self.pi_request_id is not None or self.active_run_id is not None or getattr(getattr(self, "pi_tool_runner", None), "busy", False):
             return
         self.pi_enabled = False
         self.pi_last_verified = None
@@ -786,7 +802,7 @@ class CircuitLabApp(tk.Tk):
         if 0 <= index < len(self.pi_targets):
             listing.selection_set(index)
         self._manager_refreshing = False
-        busy = self.pi_request_id is not None or self.active_run_id is not None
+        busy = self.pi_request_id is not None or self.active_run_id is not None or self.pi_tool_runner.busy
         manager["edit"].configure(state="normal" if self.pi_targets and not busy else "disabled")
         manager["delete"].configure(state="normal" if self.pi_targets and not busy else "disabled")
         manager["check"].configure(state="normal" if self.pi_targets and not busy else "disabled")
@@ -885,7 +901,7 @@ class CircuitLabApp(tk.Tk):
         self._save_settings()
 
     def add_pi_target(self):
-        if self.pi_request_id is not None or self.active_run_id is not None:
+        if self.pi_request_id is not None or self.active_run_id is not None or self.pi_tool_runner.busy:
             return
         target = PiTargetDialog(self).result
         if target is None:
@@ -896,7 +912,7 @@ class CircuitLabApp(tk.Tk):
 
     def edit_pi_target(self):
         old = self._selected_pi_target()
-        if old is None or self.pi_probe.busy or self.active_run_id is not None:
+        if old is None or self.pi_probe.busy or self.active_run_id is not None or self.pi_tool_runner.busy:
             return
         target = PiTargetDialog(self, old).result
         if target is None:
@@ -908,7 +924,7 @@ class CircuitLabApp(tk.Tk):
 
     def delete_pi_target(self):
         target = self._selected_pi_target()
-        if target is None or self.pi_probe.busy or self.active_run_id is not None:
+        if target is None or self.pi_probe.busy or self.active_run_id is not None or self.pi_tool_runner.busy:
             return
         if not messagebox.askyesno("接続先の削除", f"{target.name} を登録一覧から削除しますか？", parent=self):
             return
@@ -928,7 +944,7 @@ class CircuitLabApp(tk.Tk):
 
     def check_pi_target(self):
         target = self._selected_pi_target()
-        if self.mode != "pi" or target is None or self.pi_probe.busy or self.active_run_id is not None:
+        if self.mode != "pi" or target is None or self.pi_probe.busy or self.active_run_id is not None or self.pi_tool_runner.busy:
             return False
         try:
             self.pi_request_id = self.pi_probe.start(target)
@@ -948,6 +964,18 @@ class CircuitLabApp(tk.Tk):
         return True
 
     def disconnect_pi(self):
+        if getattr(getattr(self, "pi_tool_runner", None), "busy", False):
+            if not messagebox.askyesno(
+                "Pi操作中", "GPIO出力または情報取得を終了し、Piからの確認を待って接続をOFFにしますか？"
+                "通信切断時はGPIO出力の状態を確認できません。", parent=self,
+            ):
+                return False
+            self.pi_tool_off_pending = True
+            self.pi_enabled = False
+            self.pi_tool_runner.stop()
+            self._set_pi_state("checking", "Pi操作の終了確認中...")
+            self.pi_switch.configure(state="disabled")
+            return True
         if self.active_run_mode == "pi":
             if not messagebox.askyesno(
                 "Piで実行中", "Piのプログラムへ停止を要求し、終了結果を待ってから接続利用を解除しますか？"
@@ -1003,6 +1031,122 @@ class CircuitLabApp(tk.Tk):
                 self._refresh_pi_manager()
         except queue.Empty:
             pass
+
+    def open_pi_tools(self):
+        if self.mode != "pi":
+            return
+        if self.pi_tools_window is not None:
+            self.pi_tools_window.lift()
+            return
+        self.pi_tools_window = PiToolsWindow(self)
+
+    def start_pi_tool(self, operation, pin=None):
+        target = self._selected_pi_target()
+        if (self.mode != "pi" or target is None or not self.pi_enabled
+                or self.active_run_id is not None or self.pi_probe.busy or self.pi_tool_runner.busy):
+            return
+        if operation == "on" and self.pi_tool_uncertain:
+            if not messagebox.askyesno(
+                "GPIOの状態を確認", "前回のGPIO出力OFFを確認できませんでした。"
+                "Pi側と回路の状態を確認しましたか？", parent=self,
+            ):
+                return
+            self.pi_tool_uncertain = False
+        try:
+            request_id = self.pi_tool_runner.start(target, operation, pin)
+        except (OSError, RuntimeError, ValueError) as error:
+            messagebox.showerror("Pi操作を開始できません", str(error), parent=self)
+            return
+        self.pi_tool_request_id = request_id
+        self.pi_tool_operation = operation
+        self.target.configure(state="disabled")
+        self.pi_choice.configure(state="disabled")
+        self.run_button.configure(state="disabled")
+        self._set_pi_state("checking", "Pi操作中（SSH通信中）")
+        self._refresh_pi_manager()
+        if self.pi_tools_window is not None:
+            self.pi_tools_window.gpio_status.configure(text="Piへ要求中...")
+            self.pi_tools_window.update_controls()
+
+    def stop_pi_tool(self):
+        if self.pi_tool_runner.busy:
+            self.pi_tool_runner.stop()
+            if self.pi_tools_window is not None:
+                self.pi_tools_window.gpio_status.configure(text="OFFの確認を待っています...")
+                self.pi_tools_window.off_button.configure(state="disabled")
+
+    def close_pi_tools(self):
+        if self.pi_tools_window is None:
+            return
+        if self.pi_tool_runner.busy:
+            if self.pi_tool_operation == "on" and not messagebox.askyesno(
+                "GPIO出力中", "PiへOFFを要求し、結果を待ってから画面を閉じますか？", parent=self.pi_tools_window,
+            ):
+                return
+            self.pi_tool_close_pending = True
+            self.stop_pi_tool()
+            return
+        self.pi_tools_window.destroy()
+        self.pi_tools_window = None
+
+    def _drain_pi_tool_events(self):
+        for _ in range(32):
+            try:
+                request_id, kind, value = self.pi_tool_runner.events.get_nowait()
+            except queue.Empty:
+                break
+            if request_id != self.pi_tool_request_id:
+                continue
+            window = self.pi_tools_window
+            if kind == "on":
+                self._set_pi_state("ready", "GPIO出力ON（専用SSH接続中）")
+                if window is not None:
+                    window.gpio_status.configure(text=f"GPIO{value}: 出力 ON（OFFまでSSH処理中）")
+                self._write_console(f"[GPIO{value}] 出力ONをPiが確認しました。\n")
+            elif kind == "off":
+                if window is not None:
+                    window.gpio_status.configure(text=f"GPIO{value}: 出力 OFF")
+                self._write_console(f"[GPIO{value}] 出力OFFをPiが確認しました。\n")
+            elif kind == "read":
+                pin, pressed = value
+                state = "押されている" if pressed else "押されていない"
+                if window is not None:
+                    window.gpio_status.configure(text=f"GPIO{pin}: {state}（取得時点）")
+                self._write_console(f"[GPIO{pin}] {state}（取得時点）\n")
+            elif kind == "system":
+                formatted = f"取得: {time.strftime('%H:%M:%S')}\n" + format_system_info(value)
+                if window is not None:
+                    window.info_text.configure(text=formatted)
+                self._write_console("[Pi情報 / 取得時点]\n" + formatted + "\n")
+            elif kind == "done":
+                status, message = value
+                if status in ("failed", "unknown"):
+                    self._write_console(f"[Pi操作] {message}\n")
+                    if window is not None:
+                        window.gpio_status.configure(text=message)
+                if status == "unknown":
+                    self.pi_tool_uncertain = True
+                    self.pi_enabled = False
+                    self.pi_switch_var.set(False)
+                    self._set_pi_state("error", "GPIO出力状態は不明。Pi側を確認してください")
+                elif self.pi_enabled:
+                    self._set_pi_state("ready", "利用可能（最終確認済み・持続接続なし）")
+                self.pi_tool_request_id = None
+                self.pi_tool_operation = None
+                self.target.configure(state="readonly")
+                self.pi_choice.configure(state="readonly")
+                self.run_button.configure(state="normal")
+                self.pi_switch.configure(state="normal" if self.pi_targets else "disabled")
+                self._refresh_pi_manager()
+                if self.pi_tool_off_pending:
+                    self.pi_tool_off_pending = False
+                    if status != "unknown":
+                        self.disconnect_pi()
+                if self.pi_tool_close_pending:
+                    self.pi_tool_close_pending = False
+                    self.close_pi_tools()
+                elif window is not None:
+                    window.update_controls()
 
     def connect_serial(self):
         if self.mode != "arduino" or self.active_run_id is not None or self.arduino_busy:
@@ -1259,6 +1403,8 @@ class CircuitLabApp(tk.Tk):
         self._draw_pi_led()
         self._draw_serial_led()
         self._theme_pi_manager()
+        if self.pi_tools_window is not None:
+            self.pi_tools_window.set_theme(theme_name)
         self.theme_choice.set(theme_name)
         self._refresh_highlight()
         if save:
@@ -1579,6 +1725,11 @@ class CircuitLabApp(tk.Tk):
         if self.mode != "pi":
             messagebox.showinfo("Piプロジェクト", "対象機器をRaspberry Piに切り替えてください。", parent=self)
             return
+        if (getattr(getattr(self, "pi_tool_runner", None), "busy", False)
+                or getattr(self, "active_run_id", None) is not None
+                or getattr(getattr(self, "pi_probe", None), "busy", False)):
+            messagebox.showinfo("Piプロジェクト", "実行・GPIO操作・接続確認が終わるまでお待ちください。", parent=self)
+            return
         if self.project is None or self.path is None:
             messagebox.showinfo("Piプロジェクト", "プロジェクトと実行するPythonファイルを開いてください。", parent=self)
             return
@@ -1596,7 +1747,8 @@ class CircuitLabApp(tk.Tk):
             self.run_pi_code(project_plan=dialog.result)
 
     def run_pi_code(self, project_plan=None):
-        if self.mode != "pi" or self.active_run_id is not None or self.pi_probe.busy:
+        if (self.mode != "pi" or self.active_run_id is not None or self.pi_probe.busy
+                or getattr(getattr(self, "pi_tool_runner", None), "busy", False)):
             return
         target = self._selected_pi_target()
         if target is None:
@@ -1611,6 +1763,13 @@ class CircuitLabApp(tk.Tk):
                 "Pi側で対象プログラムの停止を確認しましたか？", parent=self,
             ):
                 return
+        if getattr(self, "pi_tool_uncertain", False):
+            if not messagebox.askyesno(
+                "GPIOの状態を確認", "前回のGPIO出力OFFを確認できませんでした。"
+                "Pi側と回路の状態を確認しましたか？", parent=self,
+            ):
+                return
+            self.pi_tool_uncertain = False
         if self.path is not None and file_mode(self.path) != "python":
             messagebox.showinfo("Piで実行", "Pythonファイル（.py）を選んでください。", parent=self)
             return
@@ -1839,10 +1998,16 @@ class CircuitLabApp(tk.Tk):
         self._drain_serial_events()
         self._drain_arduino_events()
         self._drain_pi_events()
+        self._drain_pi_tool_events()
         self.after(50, self._drain_runner_events)
 
     def _close(self):
         if not self._confirm_discard():
+            return
+        if self.pi_tool_runner.busy and self.pi_tool_operation == "on" and not messagebox.askyesno(
+            "GPIO出力中", "終了時にPiへ出力OFFを要求します。通信切断時は状態を確認できません。"
+            "アプリを終了しますか？", parent=self,
+        ):
             return
         if self.active_run_mode == "pi" and not messagebox.askyesno(
             "Piで実行中", "終了時にPiへ停止を要求します。通信が切れている場合は停止を確認できません。"
@@ -1858,4 +2023,5 @@ class CircuitLabApp(tk.Tk):
         self.arduino_runner.shutdown()
         self.serial_monitor.shutdown()
         self.pi_probe.shutdown()
+        self.pi_tool_runner.shutdown()
         self.remote_runner.shutdown()
