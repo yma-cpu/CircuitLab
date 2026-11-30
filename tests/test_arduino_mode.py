@@ -17,6 +17,7 @@ class ArduinoModeTests(unittest.TestCase):
             serial_monitor=SimpleNamespace(busy=False), active_run_id=None,
             serial_connect_button=Mock(), stop_button=Mock(),
             pi_panel=Mock(), arduino_panel=Mock(),
+            run_code=Mock(), run_pi_code=Mock(),
         )
         CircuitLabApp._on_target_changed(fake)
         fake.run_button.pack_forget.assert_called_once()

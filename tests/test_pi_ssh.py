@@ -195,11 +195,12 @@ class PiUiLogicTests(unittest.TestCase):
             mode="pi", pi_panel=Mock(), arduino_panel=Mock(),
             run_button=Mock(), compile_button=Mock(), upload_button=Mock(), stop_button=Mock(),
             serial_monitor=SimpleNamespace(busy=False), serial_connect_button=Mock(),
-            _update_target_label=Mock(), _refresh_highlight=Mock(),
+            _update_target_label=Mock(), _refresh_highlight=Mock(), run_pi_code=Mock(),
         )
         CircuitLabApp._on_target_changed(fake)
         fake.pi_panel.pack.assert_called_once()
-        fake.run_button.pack_forget.assert_called_once()
+        fake.run_button.pack.assert_called_once()
+        self.assertEqual(fake.run_button.configure.call_args.kwargs["text"], "Piで実行")
         fake.compile_button.pack_forget.assert_called_once()
         fake.serial_connect_button.configure.assert_called_with(state="disabled")
 

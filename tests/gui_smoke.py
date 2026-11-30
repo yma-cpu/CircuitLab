@@ -27,7 +27,8 @@ def main():
                 app.update()
                 assert app.mode == "pi"
                 assert app.pi_panel.winfo_manager() == "pack"
-                assert not app.run_button.winfo_manager()
+                assert app.run_button.winfo_manager() == "pack"
+                assert app.run_button.cget("text") == "Piで実行"
                 assert "作業用Pi" in app.target_label.cget("text")
                 app.target.set("Arduino")
                 app._on_target_changed()
@@ -36,6 +37,7 @@ def main():
                 app._on_target_changed()
                 assert app.mode == "python"
                 assert app.run_button.winfo_manager() == "pack"
+                assert app.run_button.cget("text") == "Python を実行"
                 app._write_console("console smoke\n")
                 app._append_serial("serial smoke\n")
                 app.serial_status.configure(text="接続中: テスト", style="Connected.Console.TLabel")

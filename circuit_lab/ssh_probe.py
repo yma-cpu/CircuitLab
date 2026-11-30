@@ -25,8 +25,8 @@ print(json.dumps({"hostname": socket.gethostname(), "os": os_name,
 _FIELDS = ("hostname", "os", "arch", "python", "user", "home")
 
 
-def ssh_arguments(target, executable="ssh"):
-    """Build an argv list without a local shell or user supplied remote command."""
+def ssh_base_arguments(target, executable="ssh"):
+    """Shared OpenSSH authentication and host-key policy."""
     validate_target(
         target.name, target.host, target.port, target.user, target.key_path,
         target.remote_dir, target.id,
@@ -36,6 +36,7 @@ def ssh_arguments(target, executable="ssh"):
         "-o", "PreferredAuthentications=publickey", "-o", "PasswordAuthentication=no",
         "-o", "KbdInteractiveAuthentication=no",
         "-o", "ConnectTimeout=5", "-o", "ConnectionAttempts=1",
+        "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2",
         "-o", "NumberOfPasswordPrompts=0", "-o", "ControlMaster=no",
         "-o", "ControlPath=none", "-o", "ForwardAgent=no",
         "-o", "ClearAllForwardings=yes", "-p", str(target.port),
@@ -43,8 +44,12 @@ def ssh_arguments(target, executable="ssh"):
     ]
     if target.key_path:
         args.extend(["-o", "IdentitiesOnly=yes", "-i", target.key_path])
-    args.extend([target.host, "python3", "-"])
-    return args
+    return [*args, target.host]
+
+
+def ssh_arguments(target, executable="ssh"):
+    """Build an argv list without a local shell or user supplied remote command."""
+    return [*ssh_base_arguments(target, executable), "python3", "-"]
 
 
 def parse_device_info(output):

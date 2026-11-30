@@ -10,6 +10,7 @@ from circuit_lab.arduino_runner import ArduinoRunner
 from circuit_lab.editor import CodeEditor
 from circuit_lab.execution import ExecutionManager
 from circuit_lab.project import Project, create_project
+from circuit_lab.remote_python import RemotePythonRunner
 from circuit_lab.panel_layout import clamp_geometry, normalize_panel_layout
 from circuit_lab.pi_dialog import PiTargetDialog
 from circuit_lab.pi_targets import targets_from_settings
@@ -30,6 +31,9 @@ class CircuitLabApp(tk.Tk):
         self.settings = load_settings()
         self.pi_targets = targets_from_settings(self.settings.get("pi_targets", []))
         self.pi_probe = SshProbe()
+        self.remote_runner = RemotePythonRunner()
+        self.remote_uncertain = False
+        self._remote_dropped_seen = 0
         self.pi_request_id = None
         self.pi_cancel_requested = False
         self.pi_last_verified = None
@@ -524,15 +528,17 @@ class CircuitLabApp(tk.Tk):
                 self.disconnect_serial()
             self.compile_button.pack_forget()
             self.upload_button.pack_forget()
+            self.run_button.configure(text="Python を実行", command=self.run_code)
             self.run_button.pack(side="left", padx=2)
             self.serial_connect_button.configure(state="disabled")
         else:
             if self.serial_monitor.busy:
                 self.disconnect_serial()
-            self.run_button.pack_forget()
+            self.run_button.configure(text="Piで実行", command=self.run_pi_code)
+            self.run_button.pack(side="left", padx=2)
             self.compile_button.pack_forget()
             self.upload_button.pack_forget()
-            self.stop_button.configure(state="disabled")
+            self.stop_button.configure(text="Piの実行を停止", state="disabled")
             self.serial_connect_button.configure(state="disabled")
         self._update_target_label()
         self._refresh_highlight()
@@ -549,7 +555,7 @@ class CircuitLabApp(tk.Tk):
             target = self._selected_pi_target()
             name = target.name if target else "未選択"
             self.target_label.configure(text=f"接続先: {name}")
-            self.console_label.configure(text="コンソール（Raspberry Pi 接続確認）")
+            self.console_label.configure(text="コンソール（Raspberry Pi）")
         else:
             self.target_label.configure(text="実行先: この PC")
             self.console_label.configure(text="コンソール（この PC で実行）")
@@ -633,7 +639,7 @@ class CircuitLabApp(tk.Tk):
 
     def check_pi_target(self):
         target = self._selected_pi_target()
-        if self.mode != "pi" or target is None or self.pi_probe.busy:
+        if self.mode != "pi" or target is None or self.pi_probe.busy or self.active_run_id is not None:
             return
         try:
             self.pi_request_id = self.pi_probe.start(target)
@@ -1236,6 +1242,52 @@ class CircuitLabApp(tk.Tk):
     def compile_code(self):
         self._start_arduino("compile")
 
+    def run_pi_code(self):
+        if self.mode != "pi" or self.active_run_id is not None or self.pi_probe.busy:
+            return
+        target = self._selected_pi_target()
+        if target is None:
+            messagebox.showinfo("Piで実行", "左側でRaspberry Piの接続先を選んでください。", parent=self)
+            return
+        if self.remote_uncertain:
+            if not messagebox.askyesno(
+                "前回の停止を確認", "前回のSSH通信が切れ、Pi側の停止を確認できませんでした。"
+                "Pi側で対象プログラムの停止を確認しましたか？", parent=self,
+            ):
+                return
+        if self.path is not None and file_mode(self.path) != "python":
+            messagebox.showinfo("Piで実行", "Pythonファイル（.py）を選んでください。", parent=self)
+            return
+        if self.path is None or self.dirty:
+            if not self.save_file():
+                return
+        if self.path.suffix.lower() != ".py":
+            messagebox.showinfo("Piで実行", "Pythonファイル（.py）を選んでください。", parent=self)
+            return
+        try:
+            run_id = self.remote_runner.start(self.path, target)
+        except (OSError, RuntimeError, ValueError) as error:
+            messagebox.showerror("Piで実行できません", str(error), parent=self)
+            return
+        self.active_run_id = run_id
+        self.active_run_mode = "pi"
+        self.remote_uncertain = False
+        self.console.configure(state="normal")
+        self.console.delete("1.0", "end")
+        self.console.configure(state="disabled")
+        self.console_log_chars = 0
+        self.console_log_lines = 0
+        self._write_console(f"接続先: {target.name}\n転送するファイル: {self.path.name}\n")
+        self.run_button.configure(state="disabled")
+        self.stop_button.configure(state="normal", text="Piの実行を停止")
+        self.target.configure(state="disabled")
+        self.pi_choice.configure(state="disabled")
+        for button in (self.pi_add_button, self.pi_edit_button, self.pi_delete_button,
+                       self.pi_check_button, self.pi_disconnect_button):
+            button.configure(state="disabled")
+        self._set_file_editing_enabled(False)
+        self._show_panel("console")
+
     def upload_code(self):
         self._start_arduino("upload")
 
@@ -1325,9 +1377,53 @@ class CircuitLabApp(tk.Tk):
         if self.active_run_mode == "arduino":
             self._write_console("\n[PC側のCLI処理を停止します。Arduino上のプログラムは動作を続けます。]\n")
             self.arduino_runner.stop()
+        elif self.active_run_mode == "pi":
+            self._write_console("\n[Piのプロセスへ停止を要求中。確認結果を待ちます。]\n")
+            self.remote_runner.stop()
         else:
             self.runner.stop()
         self.stop_button.configure(state="disabled")
+
+    def _drain_remote_events(self):
+        for _ in range(50):
+            try:
+                run_id, kind, value = self.remote_runner.events.get_nowait()
+            except queue.Empty:
+                break
+            if self.active_run_mode != "pi" or run_id != self.active_run_id:
+                continue
+            if kind == "stage":
+                self._write_console(f"[{value}]\n")
+            elif kind == "started":
+                self._write_console(f"[Piで実行開始 / PID {value}]\n")
+            elif kind == "output":
+                stream, content = value
+                self._write_console(("[エラー出力] " if stream == "stderr" else "") + content)
+            elif kind == "done":
+                status, exit_code, message = value
+                self._write_console(f"\n[{message}]\n")
+                if exit_code is not None:
+                    self._write_console(f"終了コード: {exit_code}\n")
+                if status == "unknown":
+                    self.remote_uncertain = True
+                    self._write_console("[停止を確認できません。Pi側で対象プロセスを確認してください。]\n")
+                self.active_run_id = None
+                self.active_run_mode = None
+                self.run_button.configure(state="normal")
+                self.stop_button.configure(state="disabled")
+                self.target.configure(state="readonly")
+                self.pi_choice.configure(state="readonly")
+                self.pi_add_button.configure(state="normal")
+                enabled = "normal" if self.pi_targets else "disabled"
+                for button in (self.pi_edit_button, self.pi_delete_button, self.pi_check_button):
+                    button.configure(state=enabled)
+                self.pi_disconnect_button.configure(
+                    state="normal" if self.pi_last_verified else "disabled",
+                )
+                self._set_file_editing_enabled(True)
+        if self.remote_runner.dropped_chunks != self._remote_dropped_seen:
+            self._write_console("[出力が多いため一部を省略しました。]\n")
+            self._remote_dropped_seen = self.remote_runner.dropped_chunks
 
     def _drain_runner_events(self):
         try:
@@ -1371,6 +1467,7 @@ class CircuitLabApp(tk.Tk):
                     self.target.configure(state="readonly")
         except queue.Empty:
             pass
+        self._drain_remote_events()
         self._drain_serial_events()
         self._drain_arduino_events()
         self._drain_pi_events()
@@ -1378,6 +1475,11 @@ class CircuitLabApp(tk.Tk):
 
     def _close(self):
         if not self._confirm_discard():
+            return
+        if self.active_run_mode == "pi" and not messagebox.askyesno(
+            "Piで実行中", "終了時にPiへ停止を要求します。通信が切れている場合は停止を確認できません。"
+            "アプリを終了しますか？", parent=self,
+        ):
             return
         self._remember_panel_height()
         for name in tuple(self.panel_windows):
@@ -1388,3 +1490,4 @@ class CircuitLabApp(tk.Tk):
         self.arduino_runner.shutdown()
         self.serial_monitor.shutdown()
         self.pi_probe.shutdown()
+        self.remote_runner.shutdown()
