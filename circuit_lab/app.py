@@ -11,7 +11,9 @@ from circuit_lab.editor import CodeEditor
 from circuit_lab.execution import ExecutionManager
 from circuit_lab.project import Project, create_project
 from circuit_lab.remote_python import RemotePythonRunner
-from circuit_lab.panel_layout import clamp_geometry, default_panel_layout, normalize_panel_layout
+from circuit_lab.panel_layout import (
+    clamp_geometry, default_panel_layout, initial_main_size, normalize_panel_layout,
+)
 from circuit_lab.pi_dialog import PiTargetDialog
 from circuit_lab.pi_targets import targets_from_settings
 from circuit_lab.settings import load_settings, save_settings
@@ -87,13 +89,15 @@ class CircuitLabApp(tk.Tk):
         self._loaded_directories = set()
 
         self.title("Circuit Lab - 無題")
-        self.geometry(f"{min(1100, self.winfo_screenwidth())}x{min(720, self.winfo_screenheight())}")
-        self.minsize(min(800, self.winfo_screenwidth()), min(500, self.winfo_screenheight()))
+        width, height = initial_main_size(self.winfo_screenwidth(), self.winfo_screenheight())
+        self.geometry(f"{width}x{height}")
+        self.minsize(min(800, width), min(460, height))
         self._build_menu()
         self._build_layout()
         self._on_target_changed()
         self._set_theme(self.settings["theme"], save=False)
         self.after_idle(self._restore_panel_layout)
+        self.after(100, self._fit_main_window)
         if self.settings["last_project"]:
             try:
                 self._set_project(self.settings["last_project"], save=False)
@@ -453,6 +457,20 @@ class CircuitLabApp(tk.Tk):
             height = full - 100 if self.panel_layout.get("maximized") else max(self.panel_layout["height"], minimum)
             height = min(height, max(100, full - 120))
             self.vertical_pane.sashpos(0, full - height)
+
+    def _fit_main_window(self):
+        """Correct a window manager placement that leaves the console off screen."""
+        safe_bottom = self.winfo_screenheight() - max(16, self.winfo_screenheight() // 25)
+        available = safe_bottom - self.winfo_rooty()
+        if self.winfo_height() <= available:
+            return
+        minimum = self.minsize()[1]
+        width = self.winfo_width()
+        if available >= minimum:
+            self.geometry(f"{width}x{available}")
+        else:
+            self.geometry(f"{width}x{minimum}+{max(0, self.winfo_x())}+0")
+        self.after_idle(self._set_panel_height)
 
     def _minimum_panel_height(self):
         """Use actual font and control sizes; Text's requested height is ten lines."""

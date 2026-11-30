@@ -3,6 +3,13 @@
 import re
 
 
+def initial_main_size(screen_width, screen_height):
+    """Leave space for the window frame and desktop panels on small screens."""
+    width = min(1100, max(1, screen_width * 49 // 50))
+    height = min(720, max(1, screen_height * 5 // 6))
+    return width, height
+
+
 def default_panel_layout():
     return {
         "collapsed": False,

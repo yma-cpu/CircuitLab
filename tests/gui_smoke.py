@@ -68,6 +68,11 @@ def main():
                 probe.events.put((43, "auth_failed", "公開鍵認証に失敗しました。", None))
                 app._drain_pi_events()
                 assert app.pi_state == "error" and not app.pi_enabled
+                app.geometry("1003x500")
+                app.update()
+                app._set_panel_height()
+                app.update()
+                assert app.console.winfo_height() >= 10 * app.panel_fonts["console"].metrics("linespace")
                 app.geometry("1024x600")
                 app.update()
                 app._set_panel_height()
@@ -77,6 +82,11 @@ def main():
                 app._on_target_changed()
                 assert app.arduino_panel.winfo_manager() == "pack"
                 app.output_tabs.select(app.panel_frames["serial"])
+                app.update()
+                app._set_panel_height()
+                app.update()
+                assert app.serial_text.winfo_height() >= 10 * app.panel_fonts["serial"].metrics("linespace")
+                app.geometry("1003x500")
                 app.update()
                 app._set_panel_height()
                 app.update()

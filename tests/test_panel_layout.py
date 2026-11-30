@@ -5,11 +5,33 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from circuit_lab.app import CircuitLabApp
-from circuit_lab.panel_layout import clamp_geometry, default_panel_layout, normalize_panel_layout
+from circuit_lab.panel_layout import (
+    clamp_geometry, default_panel_layout, initial_main_size, normalize_panel_layout,
+)
 from circuit_lab.settings import load_settings, save_settings
 
 
 class PanelSettingsTests(unittest.TestCase):
+    def test_main_window_leaves_room_for_desktop_panels(self):
+        self.assertEqual(initial_main_size(1024, 600), (1003, 500))
+        self.assertEqual(initial_main_size(1366, 768), (1100, 640))
+        self.assertEqual(initial_main_size(1440, 900), (1100, 720))
+
+    def test_window_manager_overflow_is_corrected_once(self):
+        fake = SimpleNamespace(
+            winfo_screenheight=lambda: 600, winfo_rooty=lambda: 40,
+            winfo_height=lambda: 600, winfo_width=lambda: 1003,
+            winfo_x=lambda: 10, minsize=lambda: (800, 460),
+            geometry=Mock(), after_idle=Mock(), _set_panel_height=Mock(),
+        )
+        CircuitLabApp._fit_main_window(fake)
+        fake.geometry.assert_called_once_with("1003x536")
+        fake.after_idle.assert_called_once_with(fake._set_panel_height)
+        fake.geometry.reset_mock()
+        fake.winfo_height = lambda: 500
+        CircuitLabApp._fit_main_window(fake)
+        fake.geometry.assert_not_called()
+
     def test_old_settings_remain_valid_and_new_settings_round_trip(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "settings.json"
