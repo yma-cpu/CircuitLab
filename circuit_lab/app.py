@@ -10,6 +10,7 @@ from circuit_lab.arduino_runner import ArduinoRunner
 from circuit_lab.editor import CodeEditor
 from circuit_lab.execution import ExecutionManager
 from circuit_lab.project import Project, create_project
+from circuit_lab.project_transfer_dialog import ProjectTransferDialog
 from circuit_lab.remote_python import RemotePythonRunner
 from circuit_lab.panel_layout import (
     clamp_geometry, default_panel_layout, initial_main_size, normalize_panel_layout,
@@ -124,6 +125,8 @@ class CircuitLabApp(tk.Tk):
         project_menu.add_command(label="フォルダを開く...", command=self.open_project)
         project_menu.add_command(label="プロジェクトを閉じる", command=self.close_project)
         project_menu.add_command(label="ツリーを更新", command=self.refresh_tree)
+        project_menu.add_separator()
+        project_menu.add_command(label="Piプロジェクトで実行...", command=self.run_pi_project)
         menu.add_cascade(label="プロジェクト", menu=project_menu)
         device_menu = tk.Menu(menu, tearoff=False)
         device_menu.add_command(label="デバイスを登録（Raspberry Pi）...", command=self.add_pi_target)
@@ -195,11 +198,12 @@ class CircuitLabApp(tk.Tk):
         self.target_label = ttk.Label(toolbar, text="実行先: この PC", style="Toolbar.TLabel")
         self.target_label.pack(side="right", padx=5)
 
-        self.vertical_pane = ttk.PanedWindow(self, orient="vertical")
-        self.vertical_pane.pack(fill="both", expand=True)
-        self.vertical_pane.bind("<ButtonRelease-1>", self._remember_panel_height)
-        horizontal_pane = ttk.PanedWindow(self.vertical_pane, orient="horizontal")
-        self.tree_frame = ttk.Frame(horizontal_pane, style="Sidebar.TFrame")
+        self.main_pane = ttk.PanedWindow(self, orient="horizontal")
+        self.main_pane.pack(fill="both", expand=True)
+        self.main_pane.bind("<ButtonRelease-1>", self._remember_sidebar_width)
+        self.tree_frame = ttk.Frame(self.main_pane, style="Sidebar.TFrame")
+        self._build_arduino_panel()
+        self._build_pi_panel()
         tree_header = ttk.Frame(self.tree_frame, style="Sidebar.TFrame")
         tree_header.pack(fill="x")
         self.project_label = ttk.Label(tree_header, text="プロジェクトなし", style="Sidebar.TLabel")
@@ -215,18 +219,31 @@ class CircuitLabApp(tk.Tk):
         tree_scroll.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewOpen>>", self._on_tree_open)
         self.tree.bind("<Double-1>", self._on_tree_double_click)
-        self._build_arduino_panel()
-        self._build_pi_panel()
-        horizontal_pane.add(self.tree_frame, weight=1)
-        self.editor = CodeEditor(horizontal_pane)
-        horizontal_pane.add(self.editor, weight=4)
-        self.vertical_pane.add(horizontal_pane, weight=4)
+        self.main_pane.add(self.tree_frame, weight=0)
+        self.vertical_pane = ttk.PanedWindow(self.main_pane, orient="vertical")
+        self.vertical_pane.bind("<ButtonRelease-1>", self._remember_panel_height)
+        self.editor = CodeEditor(self.vertical_pane)
+        self.vertical_pane.add(self.editor, weight=4)
         self.output_frame = ttk.Frame(self.vertical_pane, style="Console.TFrame")
         self.output_tabs = ttk.Notebook(self.output_frame)
         self.output_tabs.pack(fill="both", expand=True)
         self._create_panel("console", self.output_tabs)
         self._create_panel("serial", self.output_tabs)
         self.vertical_pane.add(self.output_frame, weight=2)
+        self.main_pane.add(self.vertical_pane, weight=1)
+        self.after_idle(self._set_sidebar_width)
+
+    def _set_sidebar_width(self):
+        if len(self.main_pane.panes()) == 2:
+            maximum = max(180, self.main_pane.winfo_width() - 420)
+            self.main_pane.sashpos(0, min(self.panel_layout["sidebar_width"], maximum))
+
+    def _remember_sidebar_width(self, _event=None):
+        if len(self.main_pane.panes()) == 2:
+            width = self.main_pane.sashpos(0)
+            if width >= 180:
+                self.panel_layout["sidebar_width"] = min(450, width)
+                self._save_panel_layout()
 
     def _create_panel(self, name, parent):
         frame = ttk.Frame(parent, style="Console.TFrame")
@@ -473,12 +490,12 @@ class CircuitLabApp(tk.Tk):
         self.after_idle(self._set_panel_height)
 
     def _minimum_panel_height(self):
-        """Use actual font and control sizes; Text's requested height is ten lines."""
+        """Keep seven log lines visible in the compact default layout."""
         lines = max(self.panel_fonts[name].metrics("linespace") for name in ("console", "serial"))
         text_height = max(self.console.winfo_reqheight(), self.serial_text.winfo_reqheight())
         controls = max(0, self.output_frame.winfo_reqheight() - text_height)
         chrome = max(0, text_height - 10 * lines)
-        return 10 * lines + controls + chrome + lines
+        return 7 * lines + controls + chrome + lines
 
     def toggle_panel_maximized(self):
         if self.panel_layout["collapsed"]:
@@ -505,6 +522,7 @@ class CircuitLabApp(tk.Tk):
         self.console_auto_scroll.set(True)
         self.panel_max_button.configure(text="下部を最大化")
         self.after_idle(self._set_panel_height)
+        self.after_idle(self._set_sidebar_width)
         self._save_panel_layout()
 
     def toggle_output_panel(self):
@@ -1557,7 +1575,27 @@ class CircuitLabApp(tk.Tk):
     def compile_code(self):
         self._start_arduino("compile")
 
-    def run_pi_code(self):
+    def run_pi_project(self):
+        if self.mode != "pi":
+            messagebox.showinfo("Piプロジェクト", "対象機器をRaspberry Piに切り替えてください。", parent=self)
+            return
+        if self.project is None or self.path is None:
+            messagebox.showinfo("Piプロジェクト", "プロジェクトと実行するPythonファイルを開いてください。", parent=self)
+            return
+        if self.dirty and not self.save_file():
+            return
+        if not self.path.resolve().is_relative_to(self.project.root):
+            messagebox.showinfo("Piプロジェクト", "実行ファイルを現在のプロジェクト内から選んでください。", parent=self)
+            return
+        try:
+            dialog = ProjectTransferDialog(self, self.project.root, self.path.resolve().relative_to(self.project.root))
+        except (OSError, ValueError) as error:
+            messagebox.showerror("Piプロジェクト", str(error), parent=self)
+            return
+        if dialog.result is not None:
+            self.run_pi_code(project_plan=dialog.result)
+
+    def run_pi_code(self, project_plan=None):
         if self.mode != "pi" or self.active_run_id is not None or self.pi_probe.busy:
             return
         target = self._selected_pi_target()
@@ -1583,7 +1621,8 @@ class CircuitLabApp(tk.Tk):
             messagebox.showinfo("Piで実行", "Pythonファイル（.py）を選んでください。", parent=self)
             return
         try:
-            run_id = self.remote_runner.start(self.path, target)
+            run_id = (self.remote_runner.start_project(project_plan, target) if project_plan is not None
+                      else self.remote_runner.start(self.path, target))
         except (OSError, RuntimeError, ValueError) as error:
             messagebox.showerror("Piで実行できません", str(error), parent=self)
             return
@@ -1595,7 +1634,14 @@ class CircuitLabApp(tk.Tk):
         self.console.configure(state="disabled")
         self.console_log_chars = 0
         self.console_log_lines = 0
-        self._write_console(f"接続先: {target.name}\n転送するファイル: {self.path.name}\n")
+        if project_plan is None:
+            self._write_console(f"接続先: {target.name}\n転送するファイル: {self.path.name}\n")
+        else:
+            self._write_console(
+                f"接続先: {target.name}\nPiプロジェクト: {project_plan.root.name}\n"
+                f"実行ファイル: {project_plan.entrypoint}\n転送: {len(project_plan.files)}件"
+                f" / {project_plan.total_bytes:,} B\n"
+            )
         self.run_button.configure(state="disabled")
         self.stop_button.configure(state="normal", text="Piの実行を停止")
         self.target.configure(state="disabled")

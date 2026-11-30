@@ -39,6 +39,7 @@ class PanelSettingsTests(unittest.TestCase):
             self.assertNotIn("panels", load_settings(path))
             panels = default_panel_layout()
             panels["console"].update({"floating": True, "font_size": 13})
+            panels["sidebar_width"] = 275
             panels["collapsed"] = True
             panels["maximized"] = True
             save_settings({"theme": "light", "last_project": None, "panels": panels}, path)
@@ -56,6 +57,14 @@ class PanelSettingsTests(unittest.TestCase):
         self.assertEqual(panels["console"], default_panel_layout()["console"])
         self.assertEqual(panels["serial"]["font_size"], 16)
         self.assertTrue(panels["serial"]["topmost"])
+
+    def test_old_full_width_panel_height_is_reset_for_compact_layout(self):
+        old = {"height": 330, "collapsed": False, "console": {"font_size": 14}}
+        panels = normalize_panel_layout(old)
+        self.assertEqual(panels["height"], 180)
+        self.assertEqual(panels["console"]["font_size"], 14)
+        self.assertEqual(panels["layout_version"], 2)
+        self.assertEqual(panels["sidebar_width"], 240)
 
     def test_saved_window_is_clamped_after_resolution_change(self):
         self.assertEqual(clamp_geometry("900x700+2000+900", 1024, 600), "900x600+124+0")

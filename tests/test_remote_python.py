@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 from circuit_lab.app import CircuitLabApp
 from circuit_lab.pi_targets import validate_target
+from circuit_lab.project_transfer import available_project_files, build_project_plan
 from circuit_lab.remote_python import (
     RemotePythonRunner, _sftp_quote, remote_file_path, sftp_arguments,
 )
@@ -212,8 +213,88 @@ class RemotePythonTests(unittest.TestCase):
         self.assertEqual(events[-1][2][0], "cancelled")
         self.assertFalse(any(item[1] == "started" for item in events))
 
+    def test_project_run_transfers_selected_tree_and_preserves_existing_files(self):
+        project = self.root / "project"
+        (project / "lib").mkdir(parents=True)
+        (project / "main.py").write_text("from lib.helper import message\nprint(message())\n", encoding="utf-8")
+        (project / "lib" / "helper.py").write_text("def message(): return 'project ok'\n", encoding="utf-8")
+        (project / "unused.txt").write_text("do not upload", encoding="utf-8")
+        self.remote_base.mkdir()
+        (self.remote_base / "existing.txt").write_text("keep", encoding="utf-8")
+        self.sftp.write_text(
+            f"#!{sys.executable}\nimport shlex, shutil, sys\n"
+            "for line in sys.stdin.buffer:\n"
+            "    parts = shlex.split(line.decode('utf-8'))\n"
+            "    assert parts[0] == 'put'\n"
+            "    shutil.copyfile(parts[1], parts[2])\n",
+            encoding="utf-8",
+        )
+        plan = build_project_plan(project, project / "main.py", ["main.py", "lib/helper.py"])
+        runner = self.runner()
+        events = collect(runner, runner.start_project(plan, self.target))
+        runner.shutdown()
+        self.assertEqual(events[-1][2][:2], ("success", 0))
+        self.assertIn("project ok", "".join(event[2][1] for event in events if event[1] == "output"))
+        self.assertEqual((self.remote_base / "existing.txt").read_text(), "keep")
+        self.assertEqual(len(list(self.remote_base.rglob("main.py"))), 1)
+        self.assertFalse(list(self.remote_base.rglob("unused.txt")))
+
+    def test_project_candidates_exclude_hidden_symlinks_and_require_entrypoint(self):
+        project = self.root / "project"
+        project.mkdir()
+        (project / "main.py").write_text("print('ok')\n", encoding="utf-8")
+        (project / ".env").write_text("SECRET=one", encoding="utf-8")
+        (project / "link.py").symlink_to(project / "main.py")
+        (project / ".git").mkdir()
+        (project / ".git" / "config").write_text("private", encoding="utf-8")
+        self.assertEqual(available_project_files(project), (Path("main.py"),))
+        with self.assertRaises(ValueError):
+            build_project_plan(project, "main.py", ["link.py"])
+        with self.assertRaises(ValueError):
+            build_project_plan(project, "main.py", ["../main.py"])
+        with self.assertRaises(ValueError):
+            build_project_plan(project, self.path, ["main.py"])
+
+    def test_failed_project_transfer_does_not_start_program(self):
+        project = self.root / "project"
+        project.mkdir()
+        (project / "main.py").write_text("print('must not start')\n", encoding="utf-8")
+        (project / "data.txt").write_text("data", encoding="utf-8")
+        self.sftp.write_text(f"#!{sys.executable}\nimport sys\nsys.exit(1)\n", encoding="utf-8")
+        plan = build_project_plan(project, "main.py", ["main.py", "data.txt"])
+        runner = self.runner()
+        events = collect(runner, runner.start_project(plan, self.target))
+        runner.shutdown()
+        self.assertEqual(events[-1][2][:2], ("failed", None))
+        self.assertFalse(any(event[1] == "started" for event in events))
+
+    def test_project_transfer_size_limit_applies_to_selected_files(self):
+        project = self.root / "project"
+        project.mkdir()
+        (project / "main.py").write_text("print('ok')\n", encoding="utf-8")
+        with (project / "large.bin").open("wb") as file:
+            file.truncate(51 * 1024 * 1024)
+        self.assertIn(Path("large.bin"), available_project_files(project))
+        self.assertEqual(build_project_plan(project, "main.py", ["main.py"]).files, (Path("main.py"),))
+        with self.assertRaises(ValueError):
+            build_project_plan(project, "main.py", ["main.py", "large.bin"])
+
 
 class RemoteUiTests(unittest.TestCase):
+    def test_project_menu_passes_selected_files_to_pi_run(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary).resolve()
+            path = project / "main.py"
+            path.write_text("print('ok')\n", encoding="utf-8")
+            plan = build_project_plan(project, path, ["main.py"])
+            fake = SimpleNamespace(
+                mode="pi", project=SimpleNamespace(root=project), path=path,
+                dirty=False, run_pi_code=Mock(),
+            )
+            with patch("circuit_lab.app.ProjectTransferDialog", return_value=SimpleNamespace(result=plan)):
+                CircuitLabApp.run_pi_project(fake)
+            fake.run_pi_code.assert_called_once_with(project_plan=plan)
+
     def test_pi_run_saves_changes_before_starting_transfer(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "demo.py"

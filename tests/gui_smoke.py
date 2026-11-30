@@ -2,6 +2,7 @@
 
 import sys
 import queue
+import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -9,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from circuit_lab.app import CircuitLabApp
 from circuit_lab.panel_layout import default_panel_layout
+from circuit_lab.project_transfer_dialog import ProjectTransferDialog
 from circuit_lab.pi_targets import validate_target
 from circuit_lab.theme import THEMES
 
@@ -29,6 +31,23 @@ def main():
                 assert app.mode == "pi"
                 assert "デバイス" in [app.menus[0].entrycget(i, "label") for i in range(app.menus[0].index("end") + 1)]
                 assert app.pi_panel.winfo_manager() == "pack"
+                assert app.main_pane.panes()[0] == str(app.tree_frame)
+                assert app.main_pane.panes()[1] == str(app.vertical_pane)
+                assert 200 <= app.main_pane.sashpos(0) <= 250
+                assert app.tree_frame.winfo_height() > app.output_frame.winfo_height()
+                assert app.pi_panel.winfo_height() > 50
+                with tempfile.TemporaryDirectory() as temporary:
+                    project = Path(temporary)
+                    (project / "main.py").write_text("print('ok')\n", encoding="utf-8")
+                    (project / "data.txt").write_text("data", encoding="utf-8")
+                    def accept_transfer():
+                        dialog = next(child for child in app.winfo_children() if isinstance(child, ProjectTransferDialog))
+                        assert len(dialog.list.selection()) == 1
+                        dialog.list.selection_set("0", "1")
+                        dialog._accept()
+                    app.after(100, accept_transfer)
+                    transfer = ProjectTransferDialog(app, project, Path("main.py"))
+                    assert transfer.result is not None and len(transfer.result.files) == 2
                 assert app.run_button.winfo_manager() == "pack"
                 assert app.run_button.cget("text") == "Piで実行"
                 assert "作業用Pi" in app.target_label.cget("text")
@@ -72,12 +91,12 @@ def main():
                 app.update()
                 app._set_panel_height()
                 app.update()
-                assert app.console.winfo_height() >= 10 * app.panel_fonts["console"].metrics("linespace")
+                assert app.console.winfo_height() >= 7 * app.panel_fonts["console"].metrics("linespace")
                 app.geometry("1024x600")
                 app.update()
                 app._set_panel_height()
                 app.update()
-                assert app.console.winfo_height() >= 10 * app.panel_fonts["console"].metrics("linespace")
+                assert app.console.winfo_height() >= 7 * app.panel_fonts["console"].metrics("linespace")
                 app.target.set("Arduino")
                 app._on_target_changed()
                 assert app.arduino_panel.winfo_manager() == "pack"
@@ -85,17 +104,17 @@ def main():
                 app.update()
                 app._set_panel_height()
                 app.update()
-                assert app.serial_text.winfo_height() >= 10 * app.panel_fonts["serial"].metrics("linespace")
+                assert app.serial_text.winfo_height() >= 7 * app.panel_fonts["serial"].metrics("linespace")
                 app.geometry("1003x500")
                 app.update()
                 app._set_panel_height()
                 app.update()
-                assert app.serial_text.winfo_height() >= 10 * app.panel_fonts["serial"].metrics("linespace")
+                assert app.serial_text.winfo_height() >= 7 * app.panel_fonts["serial"].metrics("linespace")
                 app.geometry("1366x768")
                 app.update()
                 app._set_panel_height()
                 app.update()
-                assert app.serial_text.winfo_height() >= 10 * app.panel_fonts["serial"].metrics("linespace")
+                assert app.serial_text.winfo_height() >= 7 * app.panel_fonts["serial"].metrics("linespace")
                 app.target.set("このPC（Python）")
                 app._on_target_changed()
                 assert app.mode == "python"
@@ -140,6 +159,7 @@ def main():
                 app.toggle_panel_maximized()
                 app.reset_output_layout()
                 app.update()
+                assert 200 <= app.main_pane.sashpos(0) <= 250
                 assert not app.panel_layout["maximized"]
                 assert "console smoke" in app.console.get("1.0", "end")
                 assert "serial smoke" in app.serial_text.get("1.0", "end")

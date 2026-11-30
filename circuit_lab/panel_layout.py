@@ -12,6 +12,8 @@ def initial_main_size(screen_width, screen_height):
 
 def default_panel_layout():
     return {
+        "layout_version": 2,
+        "sidebar_width": 240,
         "collapsed": False,
         "maximized": False,
         "height": 180,
@@ -26,8 +28,13 @@ def normalize_panel_layout(value):
         return result
     result["collapsed"] = value.get("collapsed") is True
     result["maximized"] = value.get("maximized") is True
+    sidebar_width = value.get("sidebar_width")
+    if type(sidebar_width) is int and 180 <= sidebar_width <= 450:
+        result["sidebar_width"] = sidebar_width
     height = value.get("height")
-    if type(height) is int and 100 <= height <= 2000:
+    # Pre-0.4.4 heights were measured under the full-width console layout.
+    # Reset that one value when moving the panel beside the full-height sidebar.
+    if value.get("layout_version") == 2 and type(height) is int and 100 <= height <= 2000:
         result["height"] = height
     for name in ("console", "serial"):
         panel = value.get(name)

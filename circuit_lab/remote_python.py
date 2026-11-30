@@ -1,4 +1,4 @@
-"""Transfer one saved Python file and run it on a registered Raspberry Pi."""
+"""Transfer a Python file or an explicit project snapshot to a Raspberry Pi."""
 
 import base64
 import codecs
@@ -16,16 +16,24 @@ import uuid
 from pathlib import Path, PurePosixPath
 
 from circuit_lab.pi_targets import validate_target
+from circuit_lab.project_transfer import build_project_plan
 from circuit_lab.ssh_probe import classify_ssh_error, ssh_base_arguments
 
 
 # Both scripts are fixed application code. User text is passed only as quoted argv.
-_PREPARE_SCRIPT = '''import pathlib, sys
+_PREPARE_SCRIPT = '''import json, pathlib, sys
 base = pathlib.Path(sys.argv[1])
 token = sys.argv[2]
+files = json.loads(sys.argv[3])
 run_root = base / ".circuitlab" / "runs"
 run_root.mkdir(mode=0o700, parents=True, exist_ok=True)
-(run_root / token).mkdir(mode=0o700)
+destination = run_root / token
+destination.mkdir(mode=0o700)
+for name in files:
+    parts = pathlib.PurePosixPath(name).parts
+    if not parts or any(part in ("", ".", "..") for part in parts) or name.startswith("/"):
+        raise ValueError("Invalid project path")
+    (destination / pathlib.Path(*parts)).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
 print("READY", flush=True)
 '''
 
@@ -149,6 +157,13 @@ class RemotePythonRunner:
         self._lock = threading.Lock()
 
     def start(self, path, target):
+        return self._start(path, target, None)
+
+    def start_project(self, plan, target):
+        plan = build_project_plan(plan.root, plan.entrypoint, plan.files)
+        return self._start(plan.root / plan.entrypoint, target, plan)
+
+    def _start(self, path, target, plan):
         path = Path(path)
         if path.suffix.lower() != ".py" or not path.is_file():
             raise ValueError("保存済みのPythonファイル（.py）を選んでください。")
@@ -173,7 +188,7 @@ class RemotePythonRunner:
             token = uuid.uuid4().hex
             self._active_token = token
         self._thread = threading.Thread(
-            target=self._run, args=(run_id, path, target, ssh, sftp, token),
+            target=self._run, args=(run_id, path, target, ssh, sftp, token, plan),
             daemon=True,
         )
         self._thread.start()
@@ -242,12 +257,17 @@ class RemotePythonRunner:
             raise RuntimeError(message if kind != "failed" else fallback)
         return output
 
-    def _run(self, run_id, path, target, ssh, sftp, token):
+    def _run(self, run_id, path, target, ssh, sftp, token, plan=None):
         outcome = ("failed", None, "遠隔実行を開始できませんでした。")
         try:
-            remote_path = remote_file_path(target, token)
+            remote_root = PurePosixPath(target.remote_dir) / ".circuitlab" / "runs" / token
+            files = plan.files if plan is not None else (Path("program.py"),)
+            remote_path = str(remote_root / (plan.entrypoint if plan is not None else "program.py"))
             self._emit((run_id, "stage", "転送先を準備中"))
-            command = _remote_command(_PREPARE_SCRIPT, target.remote_dir, token)
+            command = _remote_command(
+                _PREPARE_SCRIPT, target.remote_dir, token,
+                json.dumps([item.as_posix() for item in files], ensure_ascii=False),
+            )
             result = self._command(
                 [*ssh_base_arguments(target, ssh), command], None, 15, "prepare",
             )
@@ -255,14 +275,32 @@ class RemotePythonRunner:
             if ready.strip() != b"READY":
                 raise RuntimeError("転送先を確認できませんでした。")
             with tempfile.TemporaryDirectory(prefix="circuitlab-transfer-") as temporary:
-                staged = Path(temporary) / "program.py"
-                shutil.copyfile(path, staged)
+                batch_lines = []
+                transfer_bytes = 0
+                for relative in files:
+                    source = plan.root / relative if plan is not None else path
+                    if plan is not None and (
+                        source.is_symlink() or not source.is_file()
+                        or not source.resolve().is_relative_to(plan.root)
+                        or any((plan.root / parent).is_symlink() for parent in relative.parents if parent != Path("."))
+                    ):
+                        raise ValueError("転送対象が変更されました。ファイル一覧を確認してください。")
+                    staged = Path(temporary) / relative
+                    staged.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, staged)
+                    transfer_bytes += staged.stat().st_size
+                    if plan is not None and transfer_bytes > 50 * 1024 * 1024:
+                        raise ValueError("転送対象が50MiBを超えました。ファイル一覧を確認してください。")
+                    batch_lines.append(
+                        f"put {_sftp_quote(str(staged))} {_sftp_quote(str(remote_root / relative.as_posix()))}\n"
+                    )
                 if self._cancel.is_set():
                     raise _Cancelled
-                self._emit((run_id, "stage", "SFTPで転送中"))
-                batch = f"put {_sftp_quote(str(staged))} {_sftp_quote(remote_path)}\n".encode("utf-8")
+                self._emit((run_id, "stage", f"SFTPで{len(files)}件を転送中"))
+                batch = "".join(batch_lines).encode("utf-8")
+                transfer_timeout = min(600, max(120, 30 + transfer_bytes // (128 * 1024)))
                 self._check_result(
-                    self._command(sftp_arguments(target, sftp), batch, 120, "transfer"),
+                    self._command(sftp_arguments(target, sftp), batch, transfer_timeout, "transfer"),
                     "ファイル転送に失敗しました。接続と保存先の権限を確認してください。",
                 )
             self._emit((run_id, "stage", "転送完了"))
