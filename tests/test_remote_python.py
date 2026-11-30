@@ -175,6 +175,25 @@ class RemotePythonTests(unittest.TestCase):
         runner.shutdown()
         self.assertEqual(events[-1][2][0], "unknown")
 
+    def test_done_without_started_does_not_claim_success(self):
+        self.path.write_text("print('hello')\n", encoding="utf-8")
+        self.ssh.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, shlex, sys\n"
+            "command = sys.argv[-1]\n"
+            "if 'stop_received' in command:\n"
+            "    print(json.dumps({'kind': 'done', 'code': 0, 'stopped': False}), flush=True)\n"
+            "    sys.exit(0)\n"
+            "args = shlex.split(command)\n"
+            "os.execv(sys.executable, [sys.executable, *args[1:]])\n",
+            encoding="utf-8",
+        )
+        runner = self.runner()
+        events = collect(runner, runner.start(self.path, self.target))
+        runner.shutdown()
+        self.assertEqual(events[-1][2][0], "failed")
+        self.assertFalse(any(item[1] == "started" for item in events))
+
     def test_cancel_during_transfer_never_starts_python(self):
         self.path.write_text("print('should not run')\n", encoding="utf-8")
         self.sftp.write_text(

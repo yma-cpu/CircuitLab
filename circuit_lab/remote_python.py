@@ -345,7 +345,7 @@ class RemotePythonRunner:
                     self._emit((run_id, "output", (stream, remainder)))
             process.wait()
             error_thread.join(timeout=1)
-            if finished is not None and process.returncode == 0:
+            if started and finished is not None and process.returncode == 0:
                 code, stopped = finished
                 status = "stopped" if stopped else "success" if code == 0 else "failed"
                 message = (
