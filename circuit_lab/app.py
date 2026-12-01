@@ -46,6 +46,7 @@ class CircuitLabApp(tk.Tk):
         self.pi_tool_uncertain = False
         self.pi_tools_window = None
         self.assist_window = None
+        self.user_library = None
         self.remote_uncertain = False
         self._remote_dropped_seen = 0
         self._runner_dropped_seen = 0
@@ -242,6 +243,10 @@ class CircuitLabApp(tk.Tk):
         self.vertical_pane = ttk.PanedWindow(self.main_pane, orient="vertical")
         self.vertical_pane.bind("<ButtonRelease-1>", self._remember_panel_height)
         self.editor = CodeEditor(self.vertical_pane)
+        self.editor_context_menu = None
+        self.editor.text.bind("<Button-3>", self._show_editor_context, add="+")
+        self.editor.text.bind("<Control-Button-1>", self._show_editor_context, add="+")
+        self._context_selection = ""
         self.vertical_pane.add(self.editor, weight=4)
         self.output_frame = ttk.Frame(self.vertical_pane, style="Console.TFrame")
         self.output_tabs = ttk.Notebook(self.output_frame)
@@ -1407,6 +1412,11 @@ class CircuitLabApp(tk.Tk):
         for menu in self.menus:
             menu.configure(background=colors["background"], foreground=colors["foreground"],
                            activebackground=colors["accent"], activeforeground=colors["background"])
+        if self.editor_context_menu is not None:
+            self.editor_context_menu.configure(
+                background=colors["background"], foreground=colors["foreground"],
+                activebackground=colors["accent"], activeforeground=colors["background"],
+            )
         for window in self.panel_windows.values():
             window.configure(background=THEMES[theme_name]["background"])
         self.settings["theme"] = theme_name
@@ -1431,18 +1441,72 @@ class CircuitLabApp(tk.Tk):
             return
         from circuit_lab.assist_window import AssistWindow
         from circuit_lab.code_assist import CatalogError, load_standard_catalog
+        from circuit_lab.user_library import UserLibrary
 
         try:
             categories, items = load_standard_catalog()
         except (CatalogError, OSError) as error:
             messagebox.showerror("コードアシスト", str(error), parent=self)
             return
+        library = UserLibrary(categories, items)
+        try:
+            library.load()
+        except (CatalogError, OSError) as error:
+            if library.backup_available() and messagebox.askyesno(
+                "マイライブラリを復旧", f"保存データを読めません: {error}\n直前の正常なバックアップから復旧しますか？",
+                parent=self,
+            ):
+                try:
+                    library.restore_backup()
+                except (CatalogError, OSError) as recovery_error:
+                    messagebox.showerror("復旧できません", str(recovery_error), parent=self)
+                    library = None
+            else:
+                messagebox.showwarning(
+                    "マイライブラリを読めません", f"{error}\n標準辞書だけを開きます。ユーザーデータは変更しません。",
+                    parent=self,
+                )
+                library = None
+        self.user_library = library
         self.assist_window = AssistWindow(
-            self, categories, items, self._insert_assist_item, self._close_assist,
+            self, categories, items, self._insert_assist_item, self._close_assist, library,
         )
 
     def _close_assist(self):
         self.assist_window = None
+        self.user_library = None
+
+    def _show_editor_context(self, event):
+        try:
+            selected = self.editor.text.get("sel.first", "sel.last")
+        except tk.TclError:
+            return None
+        if not selected.strip():
+            return None
+        self._context_selection = selected
+        if self.editor_context_menu is None:
+            self.editor_context_menu = tk.Menu(self.editor.text, tearoff=False)
+            self.editor_context_menu.add_command(
+                label="選択コードをマイライブラリに登録...", command=self.register_selected_code,
+            )
+            colors = THEMES[self.settings["theme"]]
+            self.editor_context_menu.configure(
+                background=colors["background"], foreground=colors["foreground"],
+                activebackground=colors["accent"], activeforeground=colors["background"],
+            )
+        try:
+            self.editor_context_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            self.editor_context_menu.grab_release()
+        return "break"
+
+    def register_selected_code(self):
+        if not self._context_selection:
+            return
+        self.open_assist()
+        if self.assist_window is not None:
+            self.assist_window.create_from_selection(self._context_selection)
+        self._context_selection = ""
 
     def _insert_assist_item(self, item, code):
         if self.editor.text.cget("state") != "normal" or self.active_run_mode == "arduino" or self.serial_upload_pending:

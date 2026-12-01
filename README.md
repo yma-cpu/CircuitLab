@@ -1,4 +1,4 @@
-# Circuit Lab Ver.0.4.9
+# Circuit Lab Ver.0.4.10
 
 Raspberry Pi と Arduino 向け電子工作を学ぶための、軽量な日本語エディタです。
 
@@ -15,7 +15,8 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 ## 使い方
 
 - 「新規」「開く」「保存」で UTF-8 のテキストファイルを編集できます。
-- ツールバーの「ASSIST」または「アシスト」→「標準辞書を開く...」から、オフラインのコード辞書を開けます。名称・説明・タグ・コードを検索し、対象機器・種類・分類で絞り込めます。COMMANDとSNIPPETはカーソル位置へ挿入し、TEMPLATEは新規ファイルに作成します。未保存の編集内容があれば保存確認を行います。挿入だけで実行・書込・ライブラリ導入は行いません。標準辞書は読み取り専用です。ユーザー辞書とパラメータ付きテンプレートは後続版の範囲です。
+- ツールバーの「ASSIST」または「アシスト」→「標準辞書を開く...」から、オフラインのコード辞書を開けます。名称・説明・タグ・コードを検索し、対象機器・種類・分類・難易度で絞り込めます。COMMANDとSNIPPETはカーソル位置へ挿入し、TEMPLATEは新規ファイルに作成します。未保存の編集内容があれば保存確認を行います。挿入だけで実行・書込・ライブラリ導入は行いません。標準辞書は読み取り専用です。パラメータ付きテンプレートは後続版の範囲です。
+- Ver.0.4.10ではASSIST上部の「標準」「マイライブラリ」「お気に入り」を切り替えられます。標準項目は「複製」で個人用の項目にできます。画面の「ライブラリ」メニューから項目の新規登録・編集・削除、カテゴリー管理、JSONのインポート・エクスポートを行えます。エディタで選択したコードは右クリックから登録できます。登録前に秘密情報の混入を確認してください。重複するインポート項目はそれぞれスキップ・新IDで複製・個別確認の上書きを選びます。
 - Ver.0.4.9の標準辞書は全58件です。対象機器を選び、初級→中級→上級で絞ると順に学べます。画面の「学び方」に短い手順があります。各項目に必要な機器・配線・使用条件・検証状況を表示します。詳しい順番と公式資料は[コードアシスト学習ガイド](docs/assist-catalog.md)を参照してください。PiのGPIO例にはPi側の`gpiozero`が必要です。Arduinoの電圧・PWMピン・アナログ入力の分解能はボードごとに確認してください。
 - 対象機器が「このPC（Python）」のときは、`.py` ファイルをこのPCの Python 3.12 で実行します。
 - メニューバーの「デバイス」からRaspberry Pi接続先の登録・管理・接続診断、Arduino機器の再検出を行えます。Piの登録・編集・削除は「登録デバイスの管理」で行います。従来の接続プロファイルはそのまま読み込みます。
@@ -55,6 +56,8 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 Arduino CLI は別途インストールが必要です。Circuit Lab は自動でインストールやボード用コアの取得を行いません。導入方法は [Arduino CLI 公式案内](https://arduino.github.io/arduino-cli/latest/installation/) を参照してください。
 
 設定ファイルは macOS では `~/Library/Application Support/CircuitLab/settings.json`、Linux では `${XDG_CONFIG_HOME:-~/.config}/CircuitLab/settings.json` に保存します。設定が壊れていた場合は初期値で起動します。
+
+マイライブラリは設定ファイルと別に、macOSでは`~/Library/Application Support/CircuitLab/library/user_library.json`、Linuxでは`${XDG_DATA_HOME:-~/.local/share}/CircuitLab/library/user_library.json`へ保存します。最初の登録までファイルは作りません。更新前の正常な版は同じ場所の`user_library.json.bak`に残ります。読み込みに失敗した場合はバックアップからの復旧を確認します。復旧前の壊れたファイルも`.corrupt-...`という名前で残します。アプリを更新してもこの保存場所は変わりません。
 
 ## Raspberry Piの初回SSH設定
 
@@ -103,6 +106,8 @@ python3.12 tests/gui_smoke.py
 - `circuit_lab/pi_tools_window.py`: GPIO操作・Pi情報の専用画面
 - `circuit_lab/code_assist.py`: 標準辞書の形式検証・検索・挿入規則
 - `circuit_lab/assist_window.py`: ASSISTの検索・プレビュー画面
+- `circuit_lab/user_library.py`: 個人用辞書の検証・保存・バックアップ・インポート
+- `circuit_lab/user_library_dialogs.py`: 項目・カテゴリー・インポート競合の確認画面
 - `circuit_lab/data/assist_catalog.json`: 読み取り専用の標準辞書
 - `circuit_lab/theme.py`: ライト・ダーク・サイバーパンクの共通配色と部品スタイル
 - `examples/Blink/Blink.ino`: LED 点滅のサンプル
@@ -120,6 +125,7 @@ python3.12 tests/gui_smoke.py
 - `docs/releases/v0.4.7.md`: 安定性・軽量化、ASUSでの確認手順
 - `docs/releases/v0.4.8.md`: コードアシスト基盤と検証手順
 - `docs/releases/v0.4.9.md`: 標準辞書の拡充と実機確認項目
+- `docs/releases/v0.4.10.md`: ユーザーライブラリ管理と復旧・実機確認項目
 - `docs/assist-catalog.md`: 難易度別の学習順と参照した公式資料
 - `tools/measure_asus.py`: LinuxでRSSと測定区間のCPU使用率を取得
 - `docs/roadmap.md`: Ver.0.4 に向けた責務と段階的な開発案

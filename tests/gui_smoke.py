@@ -13,11 +13,13 @@ from circuit_lab.panel_layout import default_panel_layout
 from circuit_lab.project_transfer_dialog import ProjectTransferDialog
 from circuit_lab.pi_targets import validate_target
 from circuit_lab.theme import THEMES
+from circuit_lab.user_library_dialogs import ImportConflictDialog, ItemDialog
 
 
 def main():
     with patch("circuit_lab.app.load_settings", return_value={"theme": "dark", "last_project": None}) as load:
-        with patch("circuit_lab.app.save_settings"):
+        with patch("circuit_lab.app.save_settings"), tempfile.TemporaryDirectory() as library_root, \
+             patch("circuit_lab.user_library.library_path", return_value=Path(library_root) / "user_library.json"):
             app = CircuitLabApp()
             try:
                 app.update()
@@ -166,6 +168,48 @@ def main():
                 assist = app.assist_window
                 assist.query.set("文字を表示")
                 assert len(assist.visible_items) == 1
+                assert assist.library_menu.entrycget("選択項目を編集...", "state") == "disabled"
+                assist.clone_selected()
+                assert assist.source_filter.get() == "マイライブラリ"
+                assert len(assist.visible_items) == 1
+                copied = assist.visible_items[0]
+                assert copied.id.startswith("user:") and copied.source_id == "std:python_print"
+                assist.toggle_favorite()
+                assist.source_filter.set("お気に入り")
+                assist.refresh()
+                assert copied.id in [item.id for item in assist.visible_items]
+                assist.source_filter.set("標準")
+                assist.refresh()
+                assert app.editor.text.bind("<Button-3>")
+                app.editor.text.insert("1.0", "print('選択コード')\n")
+                app.editor.text.tag_add("sel", "1.0", "1.end")
+                with patch("tkinter.Menu.tk_popup"):
+                    assert app._show_editor_context(Mock(x_root=10, y_root=10)) == "break"
+                assert app._context_selection == "print('選択コード')"
+                def accept_selected_code():
+                    dialog = next(child for child in assist.winfo_children() if isinstance(child, ItemDialog))
+                    dialog.name.set("選択から登録")
+                    dialog.confirmed.set(True)
+                    dialog._accept()
+                app.after(100, accept_selected_code)
+                app.register_selected_code()
+                assert any(row["name"] == "選択から登録" for row in assist.user_library.data["items"])
+                export_path = Path(library_root) / "export.json"
+                assist.user_library.export_to(export_path)
+                def accept_import_conflicts():
+                    dialog = next(child for child in assist.winfo_children() if isinstance(child, ImportConflictDialog))
+                    assert len(dialog.conflicts) == 2
+                    dialog._duplicate_all()
+                    dialog._accept()
+                app.after(100, accept_import_conflicts)
+                with patch("circuit_lab.assist_window.filedialog.askopenfilename", return_value=str(export_path)), \
+                     patch("circuit_lab.assist_window.messagebox.askyesno", return_value=True):
+                    assist.import_library()
+                assert len(assist.user_library.data["items"]) == 4
+                app._replace_text("")
+                assist.source_filter.set("標準")
+                assist.query.set("文字を表示")
+                assist.refresh()
                 app.editor.text.insert("1.0", "before\n")
                 app.editor.text.mark_set("insert", "2.0")
                 assist.insert_selected()

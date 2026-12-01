@@ -30,7 +30,7 @@ Ver.0.4.9では共通スキーマ1を維持し、任意の`level`を追加した
 
 Ver.0.4.8で`schema_version: 1`の標準辞書を同梱した。最上位は`categories`（`id`, `name`）と`items`の配列で、項目は下表の共通フィールドを持つ。対象値は`python`・`pi`・`arduino`、言語値は`python`・`arduino_cpp`、種類は`COMMAND`・`SNIPPET`・`TEMPLATE`とした。検証状態は`unverified`・`software_checked`・`hardware_verified`を使う。日時はタイムゾーン付きISO 8601形式、IDは`std:`または`user:`で始める。読み込み時にサイズ・件数・必須フィールド・重複ID・関連ID・対象と言語の一致を確認する。現段階で`parameters`は空配列だけを許可し、未対応のプレースホルダー付きコードは拒否する。
 
-共通スキーマには`schema_version`を設ける。標準辞書はアプリに同梱した**読み取り専用JSON**、ユーザー辞書はユーザーデータ領域のJSONとする。パレットや画面設定を持つ既存の`settings.json`とは分ける。保存場所の案はmacOSでは`~/Library/Application Support/CircuitLab/library/`、Linuxでは`${XDG_DATA_HOME:-~/.local/share}/CircuitLab/library/`である。実装時に既存データとの共存と権限を確認する。
+共通スキーマには`schema_version`を設ける。標準辞書はアプリに同梱した**読み取り専用JSON**、ユーザー辞書はユーザーデータ領域のJSONとする。パレットや画面設定を持つ既存の`settings.json`とは分ける。Ver.0.4.10の保存先はmacOSでは`~/Library/Application Support/CircuitLab/library/user_library.json`、Linuxでは`${XDG_DATA_HOME:-~/.local/share}/CircuitLab/library/user_library.json`である。ユーザー辞書の最上位は`schema_version`・`categories`・`items`・`favorites`で、お気に入りはIDだけを保存する。アプリ起動時は読まず、ASSISTを開くときに読み込む。
 
 1項目に次を保持する。
 
@@ -47,7 +47,7 @@ Ver.0.4.8で`schema_version: 1`の標準辞書を同梱した。最上位は`cat
 | `source_id` | 標準項目をユーザー辞書へ複製した場合の元ID。元項目自体は変更しない |
 | `level`（任意） | 初級・中級・上級の検索と学習順。未指定は初級 |
 
-実装前に項目ごとの必須/任意フィールドと`targets`の正式な値を固定し、例示JSONをスキーマテストの対象にする。インポート時は形式・版・型・最大サイズ・ID重複・関連IDを確認する。未対応の新しい版は黙って読み替えず、読み取りを停止して案内する。ユーザー辞書は一時ファイルへ書いて検証後に置き換え、直前の正常な版をバックアップする。インポート時は重複を一覧表示し、スキップ・新しいIDで複製・個別上書き確認を選べるようにする。無確認の一括上書きはしない。エクスポートには標準辞書本体ではなくユーザー項目を含める。
+Ver.0.4.10ではインポート時に形式・版・型・512KBの上限・ID重複・関連IDを確認する。未対応の新しい版は黙って読み替えず、読み取りを停止して案内する。ユーザー辞書は一時ファイルへ書いて検証後に置き換え、直前の正常な版をバックアップする。壊れた本体から復旧するときは元ファイルを別名で保存する。インポート時は重複を一覧表示し、スキップ・新しいIDで複製・個別上書き確認を選べるようにする。無確認の一括上書きはしない。エクスポートには標準辞書本体を含めず、ユーザー項目・カテゴリー・お気に入りIDを含める。
 
 ## パラメータ付きTEMPLATE
 
