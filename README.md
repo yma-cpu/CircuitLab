@@ -1,4 +1,4 @@
-# Circuit Lab Ver.0.4.7
+# Circuit Lab Ver.0.4.8
 
 Raspberry Pi と Arduino 向け電子工作を学ぶための、軽量な日本語エディタです。
 
@@ -15,6 +15,7 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 ## 使い方
 
 - 「新規」「開く」「保存」で UTF-8 のテキストファイルを編集できます。
+- ツールバーの「ASSIST」または「アシスト」→「標準辞書を開く...」から、オフラインのコード辞書を開けます。名称・説明・タグ・コードを検索し、対象機器・種類・分類で絞り込めます。COMMANDとSNIPPETはカーソル位置へ挿入し、TEMPLATEは新規ファイルに作成します。未保存の編集内容があれば保存確認を行います。挿入だけで実行・書込・ライブラリ導入は行いません。標準辞書は読み取り専用です。ユーザー辞書とパラメータ付きテンプレートは後続版の範囲です。
 - 対象機器が「このPC（Python）」のときは、`.py` ファイルをこのPCの Python 3.12 で実行します。
 - メニューバーの「デバイス」からRaspberry Pi接続先の登録・管理・接続診断、Arduino機器の再検出を行えます。Piの登録・編集・削除は「登録デバイスの管理」で行います。従来の接続プロファイルはそのまま読み込みます。
 - Piモードの左側には接続先、状態LED、接続ON/OFFを表示します。ONは選択先への**一回限りのSSH確認**で、成功後の緑は「最終確認済み・利用可能」を示し、SSHセッションの維持を意味しません。確認中は黄色点滅、異常は赤、OFFは灰色です。OFFで登録情報は消えません。実行中にOFFを選ぶと停止要求の確認後、Piからの終了結果を待ちます。通信切断時は停止成功と扱いません。
@@ -99,6 +100,9 @@ python3.12 tests/gui_smoke.py
 - `circuit_lab/remote_python.py`: SFTP転送、PiでのPython実行・停止、結果の非同期取得
 - `circuit_lab/pi_tools.py`: GPIOとシステム情報の必要時だけのSSH処理
 - `circuit_lab/pi_tools_window.py`: GPIO操作・Pi情報の専用画面
+- `circuit_lab/code_assist.py`: 標準辞書の形式検証・検索・挿入規則
+- `circuit_lab/assist_window.py`: ASSISTの検索・プレビュー画面
+- `circuit_lab/data/assist_catalog.json`: 読み取り専用の標準辞書
 - `circuit_lab/theme.py`: ライト・ダーク・サイバーパンクの共通配色と部品スタイル
 - `examples/Blink/Blink.ino`: LED 点滅のサンプル
 - `examples/SerialHello/SerialHello.ino`: シリアル通信のサンプル
@@ -113,6 +117,7 @@ python3.12 tests/gui_smoke.py
 - `docs/releases/v0.4.5.md`: GPIO操作
 - `docs/releases/v0.4.6.md`: Piシステム情報・温度の手動取得
 - `docs/releases/v0.4.7.md`: 安定性・軽量化、ASUSでの確認手順
+- `docs/releases/v0.4.8.md`: コードアシスト基盤と検証手順
 - `tools/measure_asus.py`: LinuxでRSSと測定区間のCPU使用率を取得
 - `docs/roadmap.md`: Ver.0.4 に向けた責務と段階的な開発案
 - `docs/module-design.md`: 将来のモジュール管理方針
@@ -123,7 +128,7 @@ python3.12 tests/gui_smoke.py
 
 GPIOのPWM・I²C・SPI・UART、リアルタイムグラフ、ノード編集とコード生成、JSONモジュール、シミュレーション、チュートリアル、外部AI連携は未実装です。
 
-Raspberry Pi対応を進めた後のコードアシスト計画は [開発ロードマップ](docs/roadmap.md) と [コードアシスト設計案](docs/code-assist-design.md) に記録しています。コードアシスト機能は現行版にはまだありません。
+コードアシストの今後の段階は [開発ロードマップ](docs/roadmap.md) と [コードアシスト設計](docs/code-assist-design.md) に記録しています。
 
 ## ASUSでの性能測定
 

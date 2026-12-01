@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "categories": [
+    {"id": "std:basic", "name": "基本構文"},
+    {"id": "std:time", "name": "時間処理"}
+  ],
+  "items": [
+    {
+      "id": "std:python_print", "name": "文字を表示", "description": "このPCのPythonで文字をコンソールに表示します。",
+      "targets": ["python"], "language": "python", "kind": "COMMAND", "category_id": "std:basic",
+      "tags": ["表示", "print"], "code": "print('こんにちは')", "required_libraries": [], "required_hardware": [],
+      "usage_conditions": "実行するとコンソールに表示されます。", "related_ids": [], "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+    },
+    {
+      "id": "std:python_loop", "name": "回数を指定して繰り返す", "description": "Pythonのfor文の基本形です。",
+      "targets": ["python", "pi"], "language": "python", "kind": "SNIPPET", "category_id": "std:basic",
+      "tags": ["繰り返し", "for"], "code": "for number in range(3):\n    print(number)\n", "required_libraries": [], "required_hardware": [],
+      "usage_conditions": "挿入後、インデントと改行を確認してください。", "related_ids": ["std:python_print"], "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+    },
+    {
+      "id": "std:arduino_delay", "name": "1秒待つ", "description": "Arduinoで1秒間待ちます。",
+      "targets": ["arduino"], "language": "arduino_cpp", "kind": "COMMAND", "category_id": "std:time",
+      "tags": ["待機", "delay"], "code": "delay(1000);", "required_libraries": [], "required_hardware": [],
+      "usage_conditions": "setup() または loop() の中に挿入してください。", "related_ids": [], "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+    },
+    {
+      "id": "std:arduino_empty", "name": "空のArduinoスケッチ", "description": "setupとloopを備えた最小のスケッチです。",
+      "targets": ["arduino"], "language": "arduino_cpp", "kind": "TEMPLATE", "category_id": "std:basic",
+      "tags": ["ひな形", "setup", "loop"], "code": "void setup() {\n}\n\nvoid loop() {\n}\n", "required_libraries": [], "required_hardware": [],
+      "usage_conditions": "新規ファイルに作成後、.inoとして保存してください。", "related_ids": [], "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+    },
+    {
+      "id": "std:pi_info", "name": "Piのホスト名を表示", "description": "Raspberry Piで実行するPythonコードの最小例です。",
+      "targets": ["pi"], "language": "python", "kind": "TEMPLATE", "category_id": "std:basic",
+      "tags": ["Raspberry Pi", "ホスト名"], "code": "import socket\n\nprint(socket.gethostname())\n", "required_libraries": [], "required_hardware": ["Raspberry Pi"],
+      "usage_conditions": "Pi上で実行する場合は接続先を確認してください。", "related_ids": [], "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+    }
+  ]
+}

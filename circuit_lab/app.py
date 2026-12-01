@@ -45,6 +45,7 @@ class CircuitLabApp(tk.Tk):
         self.pi_tool_close_pending = False
         self.pi_tool_uncertain = False
         self.pi_tools_window = None
+        self.assist_window = None
         self.remote_uncertain = False
         self._remote_dropped_seen = 0
         self._runner_dropped_seen = 0
@@ -152,6 +153,9 @@ class CircuitLabApp(tk.Tk):
         device_menu.add_command(label="接続診断", command=self.diagnose_device_connection)
         menu.add_cascade(label="デバイス", menu=device_menu)
         self.device_menu = device_menu
+        assist_menu = tk.Menu(menu, tearoff=False)
+        assist_menu.add_command(label="標準辞書を開く...", command=self.open_assist)
+        menu.add_cascade(label="アシスト", menu=assist_menu)
         theme_menu = tk.Menu(menu, tearoff=False)
         self.theme_choice = tk.StringVar(value=self.settings["theme"])
         theme_menu.add_radiobutton(label="ライト", variable=self.theme_choice, value="light", command=self.change_theme)
@@ -161,7 +165,7 @@ class CircuitLabApp(tk.Tk):
         theme_menu.add_command(label="下部パネルを最大化・復元", command=self.toggle_panel_maximized)
         theme_menu.add_command(label="初期レイアウトに戻す", command=self.reset_output_layout)
         menu.add_cascade(label="表示", menu=theme_menu)
-        self.menus = (menu, file_menu, project_menu, device_menu, theme_menu)
+        self.menus = (menu, file_menu, project_menu, device_menu, assist_menu, theme_menu)
         self.config(menu=menu)
         for key, action in (("n", self.new_file), ("o", self.open_file), ("s", self.save_file)):
             self.bind_all(f"<Control-{key}>", self._shortcut(action))
@@ -194,6 +198,8 @@ class CircuitLabApp(tk.Tk):
         self.open_button.pack(side="left", padx=2)
         self.save_button = ttk.Button(toolbar, text="保存", command=self.save_file)
         self.save_button.pack(side="left", padx=2)
+        self.assist_button = ttk.Button(toolbar, text="ASSIST", command=self.open_assist)
+        self.assist_button.pack(side="left", padx=(6, 2))
         action_slot = ttk.Frame(toolbar, style="Toolbar.TFrame")
         action_slot.pack(side="left", padx=(10, 0))
         self.run_button = ttk.Button(action_slot, text="Python を実行", command=self.run_code)
@@ -738,6 +744,8 @@ class CircuitLabApp(tk.Tk):
                 self.panel_windows["serial"].deiconify()
             else:
                 self.panel_windows["serial"].withdraw()
+        if getattr(self, "assist_window", None) is not None:
+            self.assist_window.refresh()
 
     def _update_target_label(self, _event=None):
         if self.mode == "arduino":
@@ -1407,6 +1415,8 @@ class CircuitLabApp(tk.Tk):
         self._theme_pi_manager()
         if self.pi_tools_window is not None:
             self.pi_tools_window.set_theme(theme_name)
+        if self.assist_window is not None:
+            self.assist_window.set_theme(theme_name)
         self.theme_choice.set(theme_name)
         self._refresh_highlight()
         if save:
@@ -1414,6 +1424,49 @@ class CircuitLabApp(tk.Tk):
 
     def change_theme(self):
         self._set_theme(self.theme_choice.get())
+
+    def open_assist(self):
+        if self.assist_window is not None:
+            self.assist_window.lift()
+            return
+        from circuit_lab.assist_window import AssistWindow
+        from circuit_lab.code_assist import CatalogError, load_standard_catalog
+
+        try:
+            categories, items = load_standard_catalog()
+        except (CatalogError, OSError) as error:
+            messagebox.showerror("コードアシスト", str(error), parent=self)
+            return
+        self.assist_window = AssistWindow(
+            self, categories, items, self._insert_assist_item, self._close_assist,
+        )
+
+    def _close_assist(self):
+        self.assist_window = None
+
+    def _insert_assist_item(self, item, code):
+        if self.editor.text.cget("state") != "normal" or self.active_run_mode == "arduino" or self.serial_upload_pending:
+            messagebox.showinfo("挿入できません", "現在はエディタを編集できません。", parent=self.assist_window or self)
+            return False
+        expected = "arduino" if self.mode == "arduino" else "python"
+        if self.path is not None and file_mode(self.path) != expected:
+            messagebox.showwarning("挿入できません", "開いているファイルと対象機器の言語が異なります。", parent=self.assist_window or self)
+            return False
+        if item.kind == "TEMPLATE":
+            if not self._confirm_discard():
+                return False
+            self.path = None
+            self._replace_text(code)
+            self.editor.text.edit_modified(True)
+            self._on_modified()
+        else:
+            self.editor.text.insert("insert", code)
+            self.editor.text.edit_modified(True)
+            self._on_modified()
+            self._refresh_highlight()
+            self.editor.schedule_line_redraw()
+        self.editor.text.focus_set()
+        return True
 
     def _set_project(self, folder, save=True):
         project = Project(folder)

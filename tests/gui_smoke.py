@@ -109,6 +109,27 @@ def main():
                 app.target.set("Arduino")
                 app._on_target_changed()
                 assert app.arduino_panel.winfo_manager() == "pack"
+                app.open_assist()
+                assist = app.assist_window
+                assert assist is not None
+                assist.query.set("空のArduinoスケッチ")
+                assert len(assist.visible_items) == 1
+                app.editor.text.insert("1.0", "keep")
+                app.editor.text.edit_modified(True)
+                app._on_modified()
+                with patch("circuit_lab.app.messagebox.askyesnocancel", return_value=None):
+                    assist.insert_selected()
+                assert app.editor.text.get("1.0", "end-1c") == "keep"
+                with patch("circuit_lab.app.messagebox.askyesnocancel", return_value=False):
+                    assist.insert_selected()
+                assert app.editor.text.get("1.0", "end-1c").startswith("void setup()")
+                assert app.dirty and app.path is None
+                app._replace_text("")
+                for theme in ("light", "dark", "cyberpunk"):
+                    app._set_theme(theme, save=False)
+                    assert assist.preview.cget("background") == THEMES[theme]["editor_background"]
+                assist.close()
+                assert app.assist_window is None
                 app.output_tabs.select(app.panel_frames["serial"])
                 app.update()
                 app._set_panel_height()
@@ -127,6 +148,16 @@ def main():
                 app.target.set("このPC（Python）")
                 app._on_target_changed()
                 assert app.mode == "python"
+                app.open_assist()
+                assist = app.assist_window
+                assist.query.set("文字を表示")
+                assert len(assist.visible_items) == 1
+                app.editor.text.insert("1.0", "before\n")
+                app.editor.text.mark_set("insert", "2.0")
+                assist.insert_selected()
+                assert app.editor.text.get("2.0", "2.end") == "print('こんにちは')"
+                app._replace_text("")
+                assist.close()
                 assert app.run_button.winfo_manager() == "pack"
                 assert app.run_button.cget("text") == "Python を実行"
                 app._write_console("console smoke\n")
