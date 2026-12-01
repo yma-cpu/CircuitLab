@@ -181,6 +181,18 @@ class ArduinoRunnerTests(unittest.TestCase):
         self.assertIsNotNone(process.poll())
         self.assertFalse(runner._thread.is_alive())
 
+    def test_output_flood_keeps_terminal_status(self):
+        runner = ArduinoRunner("arduino-cli")
+        for _ in range(1000):
+            runner._emit((1, "output", "x" * 512))
+        runner._emit((1, "done", 0))
+        self.assertLessEqual(runner.events.qsize(), 256)
+        self.assertGreater(runner.dropped_chunks, 0)
+        last = None
+        while not runner.events.empty():
+            last = runner.events.get_nowait()
+        self.assertEqual(last, (1, "done", 0))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,4 @@
-# Circuit Lab Ver.0.4.6
+# Circuit Lab Ver.0.4.7
 
 Raspberry Pi と Arduino 向け電子工作を学ぶための、軽量な日本語エディタです。
 
@@ -22,6 +22,7 @@ macOS で `python3` が古いバージョンを指す場合は `python3.12` を�
 - 複数ファイルを使う場合は「プロジェクト」→「フォルダを開く」でフォルダを開き、その中の実行する `.py` をエディタで開いて、「プロジェクト」→「Piプロジェクトで実行...」を選びます。確認画面で送るファイルを選択します。初期選択は `.py` のみです。必要なデータファイルは手動で追加してください。実行ファイルは必須です。最大500件・合計50MiB、候補は最大2,000件です。隠しファイル、`.git`、仮想環境、`__pycache__`、シンボリックリンクは候補から除外します。毎回新しい遠隔フォルダへ転送し、既存のPi側ファイルは削除しません。Pythonパッケージの導入は行いません。
 - Piモードの左欄または「デバイス」→「GPIO / Pi情報...」から専用画面を開けます。接続ONの確認後、GPIOの番号を選び、抵抗付きLEDの出力ON/OFF、またはボタン入力の1回読み取りを行います。番号はBCM方式で、物理ピン番号も併記します。入力は内部プルアップを使うため、ボタンは選んだGPIOとGNDの間に接続します。GPIOは**3.3V専用**です。5Vを入力しないでください。LEDには電流制限抵抗を使ってください。出力ON中だけ専用SSH処理が動き、OFF結果がPiから確認できない場合は状態不明と表示します。Pi側にはGPIO Zeroが必要です。未導入でもPython・Arduino・Piの通常実行は使えます。アプリがPiへパッケージを勝手に導入することはありません。
 - 同じ画面の「システム情報」タブでは、「今の情報を取得」を押したときだけPiのホスト名、OS、CPUアーキテクチャ・1分平均負荷、Python、稼働時間、メモリ、ディスク、CPU温度を取得します。温度センサーが読めない環境では「取得できません」と表示します。定期監視・自動更新は行いません。
+- Ver.0.4.7では、待機中のGUIイベント確認を減らし、ローカルPythonの停止時にその子プロセス群も終了します。Python・Arduino CLIの大量出力は待ち行列の上限で抑え、省略が起きた場合はコンソールに表示します。
 - Piの標準出力・エラー出力、転送状況、終了コードはコンソールに表示されます。「Piの実行を停止」は、この操作で開始した遠隔プロセス群にだけ停止要求を送ります。停止が確認できない通信切断では警告を表示し、次の実行前にPi側で前回のプロセスを確認するよう求めます。実行ごとの専用フォルダはPi上に残ります。
 - 対象機器が「Arduino」のときは Arduino モードです。`.ino` ファイルを保存し、「コンパイル」「書込」を使います。`.ino` を開くと Arduino モードに切り替わります。
 - Python と Arduino/C++ のキーワード、文字列、コメントが色分けされます。
@@ -81,6 +82,7 @@ python3.12 tests/gui_smoke.py
 - `circuit_lab/editor.py`: テキスト編集欄、スクロールに追従する行番号
 - `circuit_lab/syntax.py`: Python と Arduino/C++ の構文強調
 - `circuit_lab/runner.py`: Python 子プロセスの実行、出力取得、停止
+- `circuit_lab/bounded_events.py`: 大量出力時のイベント待ち行列の上限
 - `circuit_lab/execution.py`: 実行先の内部管理
 - `circuit_lab/arduino_cli.py`: Arduino CLI の確認、機器・FQBN の取得と JSON 解析
 - `circuit_lab/arduino_runner.py`: Arduino CLI の非同期コンパイル・書込・停止
@@ -110,6 +112,8 @@ python3.12 tests/gui_smoke.py
 - `docs/releases/v0.4.4.md`: レイアウト修正と遠隔プロジェクト管理
 - `docs/releases/v0.4.5.md`: GPIO操作
 - `docs/releases/v0.4.6.md`: Piシステム情報・温度の手動取得
+- `docs/releases/v0.4.7.md`: 安定性・軽量化、ASUSでの確認手順
+- `tools/measure_asus.py`: LinuxでRSSと測定区間のCPU使用率を取得
 - `docs/roadmap.md`: Ver.0.4 に向けた責務と段階的な開発案
 - `docs/module-design.md`: 将来のモジュール管理方針
 - `docs/design/ui-guidelines.md`: SVG に基づく UI 設計方針
@@ -120,3 +124,11 @@ python3.12 tests/gui_smoke.py
 GPIOのPWM・I²C・SPI・UART、リアルタイムグラフ、ノード編集とコード生成、JSONモジュール、シミュレーション、チュートリアル、外部AI連携は未実装です。
 
 Raspberry Pi対応を進めた後のコードアシスト計画は [開発ロードマップ](docs/roadmap.md) と [コードアシスト設計案](docs/code-assist-design.md) に記録しています。コードアシスト機能は現行版にはまだありません。
+
+## ASUSでの性能測定
+
+`ps -C python3 -o pid,rss,args` で `python3 main.py` のPIDを確認し、アプリを30秒ほど操作しない状態で測定します。次の例の`1641`を実際のPIDに置き換えてください。Linuxの`/proc`を読み、**測定した30秒間**のCPU使用率と前後のRSSを表示します。Pi実行やArduino CLIなどの子プロセスは別に測ってください。
+
+```sh
+python3.12 -m tools.measure_asus --pid 1641 --seconds 30
+```

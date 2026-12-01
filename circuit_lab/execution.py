@@ -10,6 +10,10 @@ class ExecutionManager:
     def events(self):
         return self._runners[self.target_id].events
 
+    @property
+    def dropped_chunks(self):
+        return self._runners[self.target_id].dropped_chunks
+
     def select_target(self, target_id):
         if target_id not in self._runners:
             raise ValueError(f"未対応の実行先です: {target_id}")

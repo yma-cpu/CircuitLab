@@ -47,6 +47,8 @@ class CircuitLabApp(tk.Tk):
         self.pi_tools_window = None
         self.remote_uncertain = False
         self._remote_dropped_seen = 0
+        self._runner_dropped_seen = 0
+        self._arduino_dropped_seen = 0
         self.pi_request_id = None
         self.pi_cancel_requested = False
         self.pi_last_verified = None
@@ -1954,7 +1956,7 @@ class CircuitLabApp(tk.Tk):
 
     def _drain_runner_events(self):
         try:
-            while True:
+            for _ in range(50):
                 run_id, kind, value = self.runner.events.get_nowait()
                 if self.active_run_mode != "python" or run_id != self.active_run_id:
                     continue
@@ -1970,7 +1972,7 @@ class CircuitLabApp(tk.Tk):
         except queue.Empty:
             pass
         try:
-            while True:
+            for _ in range(50):
                 run_id, kind, value = self.arduino_runner.events.get_nowait()
                 if self.active_run_mode != "arduino" or run_id != self.active_run_id:
                     continue
@@ -1994,12 +1996,27 @@ class CircuitLabApp(tk.Tk):
                     self.target.configure(state="readonly")
         except queue.Empty:
             pass
+        if self.runner.dropped_chunks != self._runner_dropped_seen:
+            self._write_console("[Pythonの出力が多いため一部を省略しました。]\n")
+            self._runner_dropped_seen = self.runner.dropped_chunks
+        if self.arduino_runner.dropped_chunks != self._arduino_dropped_seen:
+            self._write_console("[Arduino CLIの出力が多いため一部を省略しました。]\n")
+            self._arduino_dropped_seen = self.arduino_runner.dropped_chunks
         self._drain_remote_events()
         self._drain_serial_events()
         self._drain_arduino_events()
         self._drain_pi_events()
         self._drain_pi_tool_events()
-        self.after(50, self._drain_runner_events)
+        self.after(self._event_poll_delay(), self._drain_runner_events)
+
+    def _event_poll_delay(self):
+        """Avoid 20 wakeups per second when no device or program is active."""
+        active = (
+            self.active_run_id is not None or self.serial_monitor.busy
+            or self.arduino_busy or self.serial_upload_pending
+            or self.pi_request_id is not None or self.pi_tool_runner.busy
+        )
+        return 50 if active else 250
 
     def _close(self):
         if not self._confirm_discard():

@@ -10,12 +10,14 @@ import threading
 from pathlib import Path
 
 from circuit_lab.sketch import sketch_folder
+from circuit_lab.bounded_events import put_bounded
 
 
 class ArduinoRunner:
     def __init__(self, executable=None):
         self.executable = executable
-        self.events = queue.Queue()
+        self.events = queue.Queue(maxsize=256)
+        self.dropped_chunks = 0
         self.run_id = 0
         self.process = None
         self._busy = False
@@ -62,14 +64,14 @@ class ArduinoRunner:
                     executable, "compile", "--fqbn", fqbn, "--jobs", "1",
                     "--build-path", build_path, str(folder),
                 ]
-                self.events.put((run_id, "stage", "コンパイル中"))
+                self._emit((run_id, "stage", "コンパイル中"))
                 status, missing_core = self._command(run_id, compile_args, folder)
                 if self._cancel.is_set() and status == 0:
                     status = 1
                 if status != 0:
                     if missing_core:
                         core = ":".join(fqbn.split(":", 2)[:2])
-                        self.events.put((
+                        self._emit((
                             run_id, "output",
                             f"Arduino Core が未導入の可能性があります。"
                             f"端末で arduino-cli core install {core} を実行してください。\n",
@@ -78,7 +80,7 @@ class ArduinoRunner:
                     if self._cancel.is_set():
                         status = 1
                     else:
-                        self.events.put((run_id, "stage", "書き込み中"))
+                        self._emit((run_id, "stage", "書き込み中"))
                         upload_args = [
                             executable, "upload", "--port", port, "--fqbn", fqbn,
                             "--build-path", build_path, str(folder),
@@ -88,12 +90,15 @@ class ArduinoRunner:
                             status = 1
         except OSError as error:
             status = 1
-            self.events.put((run_id, "output", f"Arduino CLI を実行できません: {error}\n"))
+            self._emit((run_id, "output", f"Arduino CLI を実行できません: {error}\n"))
         finally:
             with self._lock:
                 self.process = None
                 self._busy = False
-            self.events.put((run_id, "done", status))
+            self._emit((run_id, "done", status))
+
+    def _emit(self, event):
+        self.dropped_chunks += put_bounded(self.events, event)
 
     def _command(self, run_id, args, folder):
         if self._cancel.is_set():
@@ -110,9 +115,9 @@ class ArduinoRunner:
         saw_core = False
         saw_missing = False
         with process.stdout:
-            for line in process.stdout:
-                self.events.put((run_id, "output", line))
-                lowered = line.lower()
+            while chunk := process.stdout.readline(4096):
+                self._emit((run_id, "output", chunk))
+                lowered = chunk.lower()
                 saw_core = saw_core or "platform" in lowered or "core" in lowered
                 saw_missing = saw_missing or any(
                     phrase in lowered for phrase in ("not installed", "not found", "missing")

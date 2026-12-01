@@ -72,6 +72,22 @@ class RemotePythonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _sftp_quote("bad\npath")
 
+    def test_stop_during_ssh_start_is_not_lost_or_sent_twice(self):
+        runner = self.runner()
+        runner.busy = True
+        runner._phase = "run"
+        runner._active_token = "a" * 32
+        runner.stop()
+        self.assertTrue(runner._cancel.is_set())
+        runner._cancel.clear()
+        process = Mock()
+        runner.process = process
+        with patch("circuit_lab.remote_python.threading.Timer") as timer:
+            runner.stop()
+            runner.stop()
+        process.stdin.write.assert_called_once_with(b"STOP " + b"a" * 32 + b"\n")
+        timer.assert_called_once()
+
     def test_transfer_run_streams_stdout_and_stderr_with_unicode_filename(self):
         self.path.write_text(
             "import sys\nprint('日本語の出力', flush=True)\n"
@@ -129,6 +145,7 @@ class RemotePythonTests(unittest.TestCase):
             events.extend(collect(runner, run_id))
             runner.shutdown()
             self.assertEqual(events[-1][2][0], "stopped")
+            self.assertIsNone(runner._stop_timer)
             self.assertTrue(any(item[1] == "stage" and "停止要求を受信" in item[2] for item in events))
             self.assertFalse(runner._thread.is_alive())
             self.assertIsNone(unrelated.poll())

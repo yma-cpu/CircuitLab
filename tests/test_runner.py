@@ -2,6 +2,7 @@ import io
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -48,9 +49,66 @@ class PythonRunnerTests(unittest.TestCase):
         runner = PythonRunner()
         process = FakeProcess()
         runner.process = process
-        with patch("circuit_lab.runner.threading.Timer"):
+        with patch.object(runner, "_signal_process", side_effect=lambda _process, _signal: process.terminate()), \
+                patch("circuit_lab.runner.threading.Timer"):
             runner.stop()
         self.assertTrue(process.terminated)
+
+    def test_stop_releases_child_that_inherits_output_pipe(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "parent.py"
+            path.write_text(
+                "import subprocess, sys, time\n"
+                "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                "print(child.pid, flush=True)\n"
+                "while True: time.sleep(1)\n", encoding="utf-8",
+            )
+            runner = PythonRunner()
+            try:
+                run_id = runner.start(path)
+                self.assertEqual(runner.events.get(timeout=5)[0:2], (run_id, "output"))
+                runner.stop()
+                self.assertEqual(runner.events.get(timeout=5)[0:2], (run_id, "done"))
+                self.assertFalse(runner._thread.is_alive())
+            finally:
+                runner.shutdown()
+
+    def test_fast_output_is_bounded_and_done_is_retained(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "flood.py"
+            path.write_text("for _ in range(2000): print('x' * 512)\n", encoding="utf-8")
+            runner = PythonRunner()
+            runner.start(path)
+            runner._thread.join(timeout=8)
+            self.assertFalse(runner._thread.is_alive())
+            self.assertLessEqual(runner.events.qsize(), 256)
+            self.assertGreater(runner.dropped_chunks, 0)
+            last = None
+            while not runner.events.empty():
+                last = runner.events.get_nowait()
+            self.assertEqual(last[1], "done")
+            runner.shutdown()
+
+    def test_stop_after_parent_exit_releases_inherited_output_pipe(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "short_parent.py"
+            path.write_text(
+                "import subprocess, sys\n"
+                "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                "print(child.pid, flush=True)\n", encoding="utf-8",
+            )
+            runner = PythonRunner()
+            try:
+                run_id = runner.start(path)
+                self.assertEqual(runner.events.get(timeout=5)[0:2], (run_id, "output"))
+                deadline = time.monotonic() + 3
+                while runner.process.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertIsNotNone(runner.process.poll())
+                runner.stop()
+                self.assertEqual(runner.events.get(timeout=5)[0:2], (run_id, "done"))
+            finally:
+                runner.shutdown()
 
     def test_shutdown_releases_python_process_and_reader(self):
         with tempfile.TemporaryDirectory() as temporary:

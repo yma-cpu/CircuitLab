@@ -154,6 +154,8 @@ class RemotePythonRunner:
         self._thread = None
         self._cancel = threading.Event()
         self._active_token = None
+        self._stop_timer = None
+        self._stop_sent = False
         self._lock = threading.Lock()
 
     def start(self, path, target):
@@ -187,6 +189,8 @@ class RemotePythonRunner:
             self._phase = "prepare"
             token = uuid.uuid4().hex
             self._active_token = token
+            self._stop_timer = None
+            self._stop_sent = False
         self._thread = threading.Thread(
             target=self._run, args=(run_id, path, target, ssh, sftp, token, plan),
             daemon=True,
@@ -318,6 +322,11 @@ class RemotePythonRunner:
                 self.process = None
                 self._phase = None
                 self._active_token = None
+                timer = self._stop_timer
+                self._stop_timer = None
+                self._stop_sent = False
+            if timer is not None:
+                timer.cancel()
             self._emit((run_id, "done", outcome))
 
     def _execute(self, run_id, target, ssh, remote_path, token):
@@ -418,8 +427,12 @@ class RemotePythonRunner:
             process = self.process
             phase = self._phase
             token = self._active_token
-            if phase != "run":
+            if phase != "run" or process is None:
                 self._cancel.set()
+            elif self._stop_sent:
+                return
+            else:
+                self._stop_sent = True
         if process is None:
             return
         if phase != "run":
@@ -431,9 +444,12 @@ class RemotePythonRunner:
             process.stdin.flush()
         except (OSError, ValueError):
             self._terminate(process)
-        timer = threading.Timer(8, self._force_stop_if_running, args=(process,))
-        timer.daemon = True
-        timer.start()
+        with self._lock:
+            if self._stop_timer is None:
+                timer = threading.Timer(8, self._force_stop_if_running, args=(process,))
+                timer.daemon = True
+                self._stop_timer = timer
+                timer.start()
 
     @classmethod
     def _force_stop_if_running(cls, process):
