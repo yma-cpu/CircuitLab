@@ -112,6 +112,20 @@ def main():
                 app.open_assist()
                 assist = app.assist_window
                 assert assist is not None
+                assist.geometry("850x500")
+                app.update()
+                assert assist.listbox.winfo_height() >= 180
+                assert assist.preview.winfo_height() >= 100
+                assert len(assist.items) >= 50
+                assist.level_filter.set("中級")
+                assist.refresh()
+                assert assist.visible_items and all(item.level == "intermediate" for item in assist.visible_items)
+                assert "件表示" in assist.status.cget("text")
+                with patch("circuit_lab.assist_window.messagebox.showinfo") as guide:
+                    assist.show_learning_guide()
+                    assert "初級" in guide.call_args.args[1]
+                assist.level_filter.set("すべての難易度")
+                assist.refresh()
                 assist.query.set("空のArduinoスケッチ")
                 assert len(assist.visible_items) == 1
                 app.editor.text.insert("1.0", "keep")

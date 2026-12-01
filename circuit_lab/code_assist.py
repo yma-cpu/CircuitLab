@@ -13,6 +13,7 @@ KINDS = ("COMMAND", "SNIPPET", "TEMPLATE")
 TARGETS = ("python", "pi", "arduino")
 LANGUAGES = {"python": "python", "pi": "python", "arduino": "arduino_cpp"}
 VERIFICATIONS = ("unverified", "software_checked", "hardware_verified")
+LEVELS = ("beginner", "intermediate", "advanced")
 ID_PATTERN = re.compile(r"^(std|user):[a-z][a-z0-9_.-]{1,79}$")
 PLACEHOLDER_PATTERN = re.compile(r"{{[^{}]*}}")
 
@@ -41,6 +42,7 @@ class AssistItem:
     updated_at: str
     parameters: tuple
     source_id: str | None
+    level: str = "beginner"
 
 
 def _text(value, label, limit=1000, required=False):
@@ -71,11 +73,11 @@ def validate_catalog(data):
         if not ID_PATTERN.fullmatch(category_id) or category_id in names:
             raise CatalogError("カテゴリーIDが不正または重複しています。")
         names[category_id] = _text(category["name"], "カテゴリー名", 80, required=True)
-    expected = set(AssistItem.__dataclass_fields__)
+    required = set(AssistItem.__dataclass_fields__) - {"level"}
     items = []
     ids = set()
     for record in records:
-        if not isinstance(record, dict) or set(record) != expected:
+        if not isinstance(record, dict) or not required.issubset(record) or set(record) - required - {"level"}:
             raise CatalogError("項目のフィールドが不足または過剰です。")
         item_id = _text(record["id"], "項目ID", 80, required=True)
         if not ID_PATTERN.fullmatch(item_id) or item_id in ids:
@@ -101,6 +103,9 @@ def validate_catalog(data):
         verification = record["verification"]
         if verification not in VERIFICATIONS:
             raise CatalogError(f"{item_id}: 検証状態が不正です。")
+        level = record.get("level", "beginner")
+        if level not in LEVELS:
+            raise CatalogError(f"{item_id}: 難易度が不正です。")
         source_id = record["source_id"]
         if source_id is not None and (not isinstance(source_id, str) or not ID_PATTERN.fullmatch(source_id)):
             raise CatalogError(f"{item_id}: 複製元IDが不正です。")
@@ -126,7 +131,7 @@ def validate_catalog(data):
             related_ids=_strings(record["related_ids"], "related_ids"),
             verification=verification,
             created_at=timestamps[0], updated_at=timestamps[1],
-            parameters=(), source_id=source_id,
+            parameters=(), source_id=source_id, level=level,
         )
         items.append(item)
     for item in items:
@@ -145,12 +150,13 @@ def load_standard_catalog():
         raise CatalogError(f"標準辞書を読み取れません: {error}") from error
 
 
-def search_items(items, categories, query="", target=None, kind=None, category_id=None):
+def search_items(items, categories, query="", target=None, kind=None, category_id=None, level=None):
     words = query.casefold().split()
     return tuple(item for item in items if
                  (target is None or target in item.targets) and
                  (kind is None or item.kind == kind) and
                  (category_id is None or item.category_id == category_id) and
+                 (level is None or item.level == level) and
                  all(word in " ".join((item.name, item.description, item.code,
                      categories[item.category_id], *item.tags)).casefold() for word in words))
 

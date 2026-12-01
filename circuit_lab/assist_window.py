@@ -9,6 +9,12 @@ from circuit_lab.theme import THEMES
 
 TARGET_LABELS = {"python": "このPC（Python）", "pi": "Raspberry Pi", "arduino": "Arduino"}
 KIND_LABELS = {"COMMAND": "命令", "SNIPPET": "コード片", "TEMPLATE": "ひな形"}
+LEVEL_LABELS = {"beginner": "初級", "intermediate": "中級", "advanced": "上級"}
+GUIDE_STEPS = {
+    "python": ("初級: 買い物の合計と税込み → 点数で判定する", "中級: テキストを新規ファイルに保存 → CSV測定値の平均を計算", "上級: 支出CSVを集計する → JSONでタスクを記録"),
+    "arduino": ("初級: 内蔵LEDを点滅 → ボタンの状態を読む", "中級: 待たずにLEDを点滅 → つまみでLEDの明るさを調整", "上級: ボタンを押した回数を表示 → LEDと通信を別周期で動かす"),
+    "pi": ("初級: PiのLEDを3秒だけ点灯 → Piのボタンを10回確認", "中級: PiのボタンでLEDを操作 → 人感センサーでLEDを点灯", "上級: ボタンを押した時間を測る → 人感イベントをCSVに記録"),
+}
 VERIFICATION_LABELS = {
     "unverified": "未検証", "software_checked": "コード確認済み・実機未検証",
     "hardware_verified": "実機検証済み",
@@ -58,8 +64,17 @@ class AssistWindow(tk.Toplevel):
         self.category_filter.current(0)
         self.category_filter.pack(fill="x", pady=(0, 4))
         self.category_filter.bind("<<ComboboxSelected>>", self.refresh)
-        self.listbox = tk.Listbox(left, exportselection=False)
-        self.listbox.pack(fill="both", expand=True)
+        self.level_filter = ttk.Combobox(left, state="readonly", values=("すべての難易度", *LEVEL_LABELS.values()))
+        self.level_filter.current(0)
+        self.level_filter.pack(fill="x", pady=(0, 4))
+        self.level_filter.bind("<<ComboboxSelected>>", self.refresh)
+        listing = ttk.Frame(left)
+        listing.pack(fill="both", expand=True)
+        self.listbox = tk.Listbox(listing, exportselection=False)
+        list_scroll = ttk.Scrollbar(listing, orient="vertical", command=self.listbox.yview)
+        self.listbox.configure(yscrollcommand=list_scroll.set)
+        self.listbox.pack(side="left", fill="both", expand=True)
+        list_scroll.pack(side="right", fill="y")
         self.listbox.bind("<<ListboxSelect>>", self._select)
         self.listbox.bind("<Double-1>", lambda _event: self.insert_selected())
         self.details = ttk.Label(right, text="", justify="left", wraplength=430)
@@ -79,6 +94,7 @@ class AssistWindow(tk.Toplevel):
         self.insert_button = ttk.Button(controls, text="挿入", command=self.insert_selected)
         self.insert_button.pack(side="right", padx=(4, 0))
         ttk.Button(controls, text="閉じる", command=self.close).pack(side="right")
+        ttk.Button(controls, text="学び方", command=self.show_learning_guide).pack(side="right", padx=4)
         self.refresh()
         self.set_theme(parent.settings["theme"])
         entry.focus_set()
@@ -92,14 +108,16 @@ class AssistWindow(tk.Toplevel):
         target = next((key for key, label in TARGET_LABELS.items() if label == self.target_filter.get()), None)
         kind = next((key for key, label in KIND_LABELS.items() if label == self.kind_filter.get()), None)
         category = next((key for key, label in self.categories.items() if label == self.category_filter.get()), None)
-        self.visible_items = search_items(self.items, self.categories, self.query.get(), target, kind, category)
+        level = next((key for key, label in LEVEL_LABELS.items() if label == self.level_filter.get()), None)
+        self.visible_items = search_items(self.items, self.categories, self.query.get(), target, kind, category, level)
         self.listbox.delete(0, "end")
         for item in self.visible_items:
-            self.listbox.insert("end", f"{item.name}  [{KIND_LABELS[item.kind]}]")
+            self.listbox.insert("end", f"{item.name}  [{LEVEL_LABELS[item.level]}・{KIND_LABELS[item.kind]}]")
         if self.visible_items:
             index = next((i for i, item in enumerate(self.visible_items) if previous and item.id == previous.id), 0)
             self.listbox.selection_set(index)
         self._select()
+        self.status.configure(text=f"{len(self.visible_items)}件表示 / 標準辞書 全{len(self.items)}件")
 
     def _select(self, _event=None):
         item = self._selected()
@@ -109,7 +127,7 @@ class AssistWindow(tk.Toplevel):
             self._set_preview("")
             return
         self.details.configure(text=(
-            f"{item.name}  /  {KIND_LABELS[item.kind]}  /  {self.categories[item.category_id]}\n"
+            f"{item.name}  /  {LEVEL_LABELS[item.level]}  /  {KIND_LABELS[item.kind]}  /  {self.categories[item.category_id]}\n"
             f"対象: {', '.join(TARGET_LABELS[target] for target in item.targets)}\n"
             f"検証: {VERIFICATION_LABELS[item.verification]}\n"
             f"{item.description}\n"
@@ -132,6 +150,17 @@ class AssistWindow(tk.Toplevel):
         self.preview.delete("1.0", "end")
         self.preview.insert("1.0", content)
         self.preview.configure(state="disabled")
+
+    def show_learning_guide(self):
+        steps = GUIDE_STEPS[self.master.mode]
+        messagebox.showinfo(
+            "コードアシストの学び方",
+            "難易度を初級→中級→上級の順に選びます。\n"
+            "例を新規ファイルに作り、値を変えてから保存・実行してください。\n\n"
+            + "\n".join(steps)
+            + "\n\n機器の例は必要な配線・電圧・ライブラリを先に確認してください。",
+            parent=self,
+        )
 
     def insert_selected(self):
         item = self._selected()

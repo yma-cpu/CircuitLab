@@ -1,44 +1,1725 @@
 {
   "schema_version": 1,
   "categories": [
-    {"id": "std:basic", "name": "基本構文"},
-    {"id": "std:time", "name": "時間処理"}
+    {
+      "id": "std:basic",
+      "name": "基本構文"
+    },
+    {
+      "id": "std:time",
+      "name": "時間処理"
+    },
+    {
+      "id": "std:variables",
+      "name": "変数・計算"
+    },
+    {
+      "id": "std:decisions",
+      "name": "条件分岐"
+    },
+    {
+      "id": "std:loops",
+      "name": "繰り返し"
+    },
+    {
+      "id": "std:functions",
+      "name": "関数"
+    },
+    {
+      "id": "std:math",
+      "name": "数学"
+    },
+    {
+      "id": "std:text",
+      "name": "文字列"
+    },
+    {
+      "id": "std:files",
+      "name": "ファイル"
+    },
+    {
+      "id": "std:csv",
+      "name": "CSV・記録"
+    },
+    {
+      "id": "std:json",
+      "name": "JSON"
+    },
+    {
+      "id": "std:data",
+      "name": "データ分析"
+    },
+    {
+      "id": "std:debug",
+      "name": "エラー処理"
+    },
+    {
+      "id": "std:led",
+      "name": "LED・照明"
+    },
+    {
+      "id": "std:button",
+      "name": "ボタン"
+    },
+    {
+      "id": "std:sensor",
+      "name": "センサー"
+    },
+    {
+      "id": "std:serial",
+      "name": "シリアル通信"
+    },
+    {
+      "id": "std:control",
+      "name": "自動制御"
+    },
+    {
+      "id": "std:system",
+      "name": "システム情報"
+    }
   ],
   "items": [
     {
-      "id": "std:python_print", "name": "文字を表示", "description": "このPCのPythonで文字をコンソールに表示します。",
-      "targets": ["python"], "language": "python", "kind": "COMMAND", "category_id": "std:basic",
-      "tags": ["表示", "print"], "code": "print('こんにちは')", "required_libraries": [], "required_hardware": [],
-      "usage_conditions": "実行するとコンソールに表示されます。", "related_ids": [], "verification": "software_checked",
-      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+      "id": "std:arduino_empty",
+      "name": "空のArduinoスケッチ",
+      "description": "setupとloopを備えた最小のスケッチです。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:basic",
+      "tags": [
+        "ひな形",
+        "setup",
+        "loop"
+      ],
+      "code": "void setup() {\n}\n\nvoid loop() {\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード"
+      ],
+      "usage_conditions": "新規ファイルに作成後、.inoとして保存してください。",
+      "related_ids": [],
+      "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
     },
     {
-      "id": "std:python_loop", "name": "回数を指定して繰り返す", "description": "Pythonのfor文の基本形です。",
-      "targets": ["python", "pi"], "language": "python", "kind": "SNIPPET", "category_id": "std:basic",
-      "tags": ["繰り返し", "for"], "code": "for number in range(3):\n    print(number)\n", "required_libraries": [], "required_hardware": [],
-      "usage_conditions": "挿入後、インデントと改行を確認してください。", "related_ids": ["std:python_print"], "verification": "software_checked",
-      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+      "id": "std:arduino_button_led",
+      "name": "ボタンで内蔵LEDを点灯",
+      "description": "押している間だけ内蔵LEDを光らせます。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:button",
+      "tags": [
+        "ボタン",
+        "LED"
+      ],
+      "code": "const int BUTTON_PIN = 2;\n\nvoid setup() {\n  pinMode(BUTTON_PIN, INPUT_PULLUP);\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, digitalRead(BUTTON_PIN) == LOW ? HIGH : LOW);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード",
+        "押しボタン"
+      ],
+      "usage_conditions": "D2とGNDの間にボタンを接続。外部LEDは不要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
     },
     {
-      "id": "std:arduino_delay", "name": "1秒待つ", "description": "Arduinoで1秒間待ちます。",
-      "targets": ["arduino"], "language": "arduino_cpp", "kind": "COMMAND", "category_id": "std:time",
-      "tags": ["待機", "delay"], "code": "delay(1000);", "required_libraries": [], "required_hardware": [],
-      "usage_conditions": "setup() または loop() の中に挿入してください。", "related_ids": [], "verification": "software_checked",
-      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+      "id": "std:arduino_button_read",
+      "name": "ボタンの状態を読む",
+      "description": "内蔵プルアップを使い、押すとLOWになるボタンを読みます。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:button",
+      "tags": [
+        "INPUT_PULLUP",
+        "ボタン"
+      ],
+      "code": "const int BUTTON_PIN = 2;\n\nvoid setup() {\n  pinMode(BUTTON_PIN, INPUT_PULLUP);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  bool pressed = digitalRead(BUTTON_PIN) == LOW;\n  Serial.println(pressed ? \"押した\" : \"離した\");\n  delay(200);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード",
+        "押しボタン"
+      ],
+      "usage_conditions": "D2とGNDの間にボタンを接続。シリアルは9600 bps。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
     },
     {
-      "id": "std:arduino_empty", "name": "空のArduinoスケッチ", "description": "setupとloopを備えた最小のスケッチです。",
-      "targets": ["arduino"], "language": "arduino_cpp", "kind": "TEMPLATE", "category_id": "std:basic",
-      "tags": ["ひな形", "setup", "loop"], "code": "void setup() {\n}\n\nvoid loop() {\n}\n", "required_libraries": [], "required_hardware": [],
-      "usage_conditions": "新規ファイルに作成後、.inoとして保存してください。", "related_ids": [], "verification": "software_checked",
-      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+      "id": "std:arduino_blink",
+      "name": "内蔵LEDを点滅",
+      "description": "ボードの内蔵LEDを0.5秒ごとに点滅させます。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:led",
+      "tags": [
+        "Blink",
+        "LED"
+      ],
+      "code": "void setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(500);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(500);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード"
+      ],
+      "usage_conditions": "LED_BUILTINのあるボード用。書込後はボード上で動き続けます。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
     },
     {
-      "id": "std:pi_info", "name": "Piのホスト名を表示", "description": "Raspberry Piで実行するPythonコードの最小例です。",
-      "targets": ["pi"], "language": "python", "kind": "TEMPLATE", "category_id": "std:basic",
-      "tags": ["Raspberry Pi", "ホスト名"], "code": "import socket\n\nprint(socket.gethostname())\n", "required_libraries": [], "required_hardware": ["Raspberry Pi"],
-      "usage_conditions": "Pi上で実行する場合は接続先を確認してください。", "related_ids": [], "verification": "software_checked",
-      "created_at": "2026-12-01T00:00:00+09:00", "updated_at": "2026-12-01T00:00:00+09:00", "parameters": [], "source_id": null
+      "id": "std:arduino_pwm",
+      "name": "外部LEDの明るさを変える",
+      "description": "PWM対応ピンでLEDの明るさを2段階に変えます。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:led",
+      "tags": [
+        "PWM",
+        "analogWrite"
+      ],
+      "code": "const int LED_PIN = 9;\n\nvoid setup() {\n  pinMode(LED_PIN, OUTPUT);\n}\n\nvoid loop() {\n  analogWrite(LED_PIN, 64);\n  delay(1000);\n  analogWrite(LED_PIN, 192);\n  delay(1000);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduino Uno互換ボード",
+        "LED",
+        "220〜330Ω抵抗"
+      ],
+      "usage_conditions": "UnoではPWM対応D9を使用。D9→220〜330Ω抵抗→LED→GND。抵抗なしで接続しないでください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:arduino_analog_serial",
+      "name": "可変抵抗をアナログ入力",
+      "description": "A0の読み取り値をシリアル表示します。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:sensor",
+      "tags": [
+        "analogRead",
+        "A0"
+      ],
+      "code": "void setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  int value = analogRead(A0);\n  Serial.print(\"A0 = \");\n  Serial.println(value);\n  delay(250);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード",
+        "10kΩ可変抵抗"
+      ],
+      "usage_conditions": "10kΩ可変抵抗の中央をA0、両端をボードのGNDと動作電圧へ接続。値の最大はボードで異なります。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:arduino_serial_hello",
+      "name": "シリアルに時刻を表示",
+      "description": "シリアルモニターで1秒ごとに経過時間を見ます。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:serial",
+      "tags": [
+        "Serial",
+        "millis"
+      ],
+      "code": "void setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  Serial.print(\"起動から \");\n  Serial.print(millis() / 1000);\n  Serial.println(\" 秒\");\n  delay(1000);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード"
+      ],
+      "usage_conditions": "シリアルモニターを9600 bpsに合わせてください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:arduino_delay",
+      "name": "1秒待つ",
+      "description": "Arduinoで1秒間待ちます。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "COMMAND",
+      "category_id": "std:time",
+      "tags": [
+        "待機",
+        "delay"
+      ],
+      "code": "delay(1000);",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード"
+      ],
+      "usage_conditions": "setup() または loop() の中に挿入してください。",
+      "related_ids": [],
+      "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pi_info",
+      "name": "Piのホスト名を表示",
+      "description": "Raspberry Piで実行するPythonコードの最小例です。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:basic",
+      "tags": [
+        "Raspberry Pi",
+        "ホスト名"
+      ],
+      "code": "import socket\n\nprint(socket.gethostname())\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Raspberry Pi"
+      ],
+      "usage_conditions": "Pi上で実行する場合は接続先を確認してください。",
+      "related_ids": [],
+      "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pi_button_led",
+      "name": "PiのボタンでLEDを操作",
+      "description": "ボタンを押している間だけLEDを光らせます。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:button",
+      "tags": [
+        "GPIO",
+        "Button",
+        "LED"
+      ],
+      "code": "from gpiozero import Button, LED\nfrom signal import pause\n\nbutton = Button(27, pull_up=True)\nled = LED(17)\nbutton.when_pressed = led.on\nbutton.when_released = led.off\nprint(\"ボタンを押すとLEDが点灯します。停止ボタンで終了してください。\")\npause()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "押しボタン",
+        "LED",
+        "330Ω抵抗"
+      ],
+      "usage_conditions": "ボタンをBCM27（物理13番）とGNDの間に接続。GPIOへ5Vを入れないでください。 BCM17（物理11番）→330Ω抵抗→LED→GND。GPIOは3.3V専用。 gpiozeroがPiに必要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pi_button_read",
+      "name": "Piのボタンを10回確認",
+      "description": "内蔵プルアップのボタンを1秒間隔で確認します。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:button",
+      "tags": [
+        "GPIO",
+        "Button"
+      ],
+      "code": "from gpiozero import Button\nfrom time import sleep\n\nbutton = Button(27, pull_up=True)\ntry:\n    for _ in range(10):\n        print(\"押した\" if button.is_pressed else \"離した\")\n        sleep(1)\nfinally:\n    button.close()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "押しボタン"
+      ],
+      "usage_conditions": "ボタンをBCM27（物理13番）とGNDの間に接続。GPIOへ5Vを入れないでください。 gpiozeroがPiに必要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pi_led_blink",
+      "name": "PiのLEDを10回点滅",
+      "description": "LEDを10回だけ点滅させて終了します。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:led",
+      "tags": [
+        "GPIO",
+        "点滅"
+      ],
+      "code": "from gpiozero import LED\nfrom time import sleep\n\nled = LED(17)\ntry:\n    for _ in range(10):\n        led.on()\n        sleep(0.3)\n        led.off()\n        sleep(0.3)\nfinally:\n    led.off()\n    led.close()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "LED",
+        "330Ω抵抗"
+      ],
+      "usage_conditions": "BCM17（物理11番）→330Ω抵抗→LED→GND。GPIOは3.3V専用。 gpiozeroがPiに必要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pi_led_once",
+      "name": "PiのLEDを3秒だけ点灯",
+      "description": "外部LEDを点灯し、3秒後に消灯します。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:led",
+      "tags": [
+        "GPIO",
+        "LED"
+      ],
+      "code": "from gpiozero import LED\nfrom time import sleep\n\nled = LED(17)\ntry:\n    led.on()\n    sleep(3)\nfinally:\n    led.off()\n    led.close()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "LED",
+        "330Ω抵抗"
+      ],
+      "usage_conditions": "BCM17（物理11番）→330Ω抵抗→LED→GND。GPIOは3.3V専用。 gpiozeroがPiに必要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:python_loop",
+      "name": "回数を指定して繰り返す",
+      "description": "Pythonのfor文の基本形です。",
+      "targets": [
+        "python",
+        "pi"
+      ],
+      "language": "python",
+      "kind": "SNIPPET",
+      "category_id": "std:basic",
+      "tags": [
+        "繰り返し",
+        "for"
+      ],
+      "code": "for number in range(3):\n    print(number)\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "挿入後、インデントと改行を確認してください。",
+      "related_ids": [
+        "std:python_print"
+      ],
+      "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:python_print",
+      "name": "文字を表示",
+      "description": "このPCのPythonで文字をコンソールに表示します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "COMMAND",
+      "category_id": "std:basic",
+      "tags": [
+        "表示",
+        "print"
+      ],
+      "code": "print('こんにちは')",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "実行するとコンソールに表示されます。",
+      "related_ids": [],
+      "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pc_condition",
+      "name": "点数で判定する",
+      "description": "if、elif、elseの順に条件を評価します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:decisions",
+      "tags": [
+        "if",
+        "判定"
+      ],
+      "code": "score = 72\nif score >= 80:\n    result = \"よくできました\"\nelif score >= 60:\n    result = \"合格\"\nelse:\n    result = \"もう一度練習\"\nprint(result)\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "scoreを0〜100の値に変えて結果を見てください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pc_function",
+      "name": "関数で長方形の面積を計算",
+      "description": "入力値を受け取って結果を返す関数の基本形です。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:functions",
+      "tags": [
+        "def",
+        "return"
+      ],
+      "code": "def rectangle_area(width, height):\n    return width * height\n\narea = rectangle_area(3, 5)\nprint(f\"面積: {area}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "幅と高さは同じ単位を使ってください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pc_list",
+      "name": "リストを番号付きで表示",
+      "description": "リストとfor文、enumerateをまとめて使います。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:loops",
+      "tags": [
+        "list",
+        "for"
+      ],
+      "code": "tasks = [\"配線を確認\", \"コードを保存\", \"動作を確認\"]\nfor number, task in enumerate(tasks, start=1):\n    print(f\"{number}. {task}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "tasksの文字を変えて試してください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pc_dice",
+      "name": "サイコロを振る",
+      "description": "乱数と繰り返しを使う小さなゲーム素材です。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:math",
+      "tags": [
+        "random",
+        "乱数"
+      ],
+      "code": "import random\n\nfor turn in range(5):\n    value = random.randint(1, 6)\n    print(f\"{turn + 1}回目: {value}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "実行ごとに結果が変わります。暗号用途には使用しないでください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pc_temperature",
+      "name": "摂氏と華氏を変換",
+      "description": "数値と小数の表示形式を使う単位変換です。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:math",
+      "tags": [
+        "温度",
+        "変換"
+      ],
+      "code": "celsius = 25.0\nfahrenheit = celsius * 9 / 5 + 32\nprint(f\"{celsius}℃ = {fahrenheit:.1f}°F\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "celsiusの値を変えて試してください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pc_countdown",
+      "name": "3秒カウントダウン",
+      "description": "sleepで短く待つ時間処理を学びます。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:time",
+      "tags": [
+        "sleep",
+        "タイマー"
+      ],
+      "code": "from time import sleep\n\nfor seconds in range(3, 0, -1):\n    print(seconds)\n    sleep(1)\nprint(\"開始\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "約3秒で終了します。実行中は停止ボタンで中止できます。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pc_arithmetic",
+      "name": "買い物の合計と税込み",
+      "description": "リストの合計と変数、四則演算を練習します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:variables",
+      "tags": [
+        "計算",
+        "買い物"
+      ],
+      "code": "prices = [120, 250, 80]\nsubtotal = sum(prices)\ntax_rate = 0.10\ntotal = round(subtotal * (1 + tax_rate))\nprint(f\"小計: {subtotal}円\")\nprint(f\"税込み: {total}円\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "税率と価格は例示値です。端数処理は実際の会計規則に合わせてください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:arduino_sensor_threshold",
+      "name": "しきい値で内蔵LEDを点灯",
+      "description": "アナログ入力がしきい値を超えたらLEDを点灯します。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:control",
+      "tags": [
+        "センサー",
+        "しきい値"
+      ],
+      "code": "const int THRESHOLD = 600;\n\nvoid setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  int value = analogRead(A0);\n  digitalWrite(LED_BUILTIN, value >= THRESHOLD ? HIGH : LOW);\n  Serial.println(value);\n  delay(100);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduino Uno互換ボード",
+        "10kΩ可変抵抗"
+      ],
+      "usage_conditions": "Unoの10bit入力を想定した600の例です。他のボードでは分解能を確認。A0に10kΩ可変抵抗を接続。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:arduino_pot_pwm",
+      "name": "つまみでLEDの明るさを調整",
+      "description": "可変抵抗の位置をPWMの明るさへ変換します。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:control",
+      "tags": [
+        "analogRead",
+        "PWM"
+      ],
+      "code": "const int LED_PIN = 9;\n\nvoid setup() {\n  pinMode(LED_PIN, OUTPUT);\n}\n\nvoid loop() {\n  int sensor = analogRead(A0);\n  int brightness = map(sensor, 0, 1023, 0, 255);\n  analogWrite(LED_PIN, brightness);\n  delay(20);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduino Uno互換ボード",
+        "10kΩ可変抵抗",
+        "LED",
+        "220〜330Ω抵抗"
+      ],
+      "usage_conditions": "Unoの10bit入力とPWM D9を想定。他のボードでは分解能を確認。LEDに220〜330Ω抵抗を直列接続。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:arduino_tone",
+      "name": "圧電ブザーで短い音",
+      "description": "toneで短い音を一定間隔で鳴らします。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:control",
+      "tags": [
+        "tone",
+        "音"
+      ],
+      "code": "const int BUZZER_PIN = 8;\n\nvoid setup() {\n  pinMode(BUZZER_PIN, OUTPUT);\n}\n\nvoid loop() {\n  tone(BUZZER_PIN, 440, 200);\n  delay(800);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード",
+        "受動圧電ブザー"
+      ],
+      "usage_conditions": "D8とGNDの間に低電流の受動圧電ブザーを接続。大電流のスピーカーやモーターを直接つながないでください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:arduino_traffic",
+      "name": "3色LEDの信号機",
+      "description": "関数と複数出力を使って信号機を模します。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:led",
+      "tags": [
+        "LED",
+        "信号機"
+      ],
+      "code": "const int RED_PIN = 8;\nconst int YELLOW_PIN = 9;\nconst int GREEN_PIN = 10;\n\nvoid show(int red, int yellow, int green) {\n  digitalWrite(RED_PIN, red);\n  digitalWrite(YELLOW_PIN, yellow);\n  digitalWrite(GREEN_PIN, green);\n}\n\nvoid setup() {\n  pinMode(RED_PIN, OUTPUT);\n  pinMode(YELLOW_PIN, OUTPUT);\n  pinMode(GREEN_PIN, OUTPUT);\n}\n\nvoid loop() {\n  show(LOW, LOW, HIGH);\n  delay(2000);\n  show(LOW, HIGH, LOW);\n  delay(700);\n  show(HIGH, LOW, LOW);\n  delay(2000);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード",
+        "LED 3個",
+        "220〜330Ω抵抗 3個"
+      ],
+      "usage_conditions": "D8/D9/D10の各LEDに個別の220〜330Ω抵抗を入れてGNDへ接続。実際の交通制御に使わないでください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:arduino_analog_average",
+      "name": "アナログ入力を平均化",
+      "description": "8回読んだ値を平均し、揺れの大きい入力を見やすくします。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:sensor",
+      "tags": [
+        "analogRead",
+        "平均"
+      ],
+      "code": "void setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  long total = 0;\n  for (int index = 0; index < 8; index++) {\n    total += analogRead(A0);\n    delay(5);\n  }\n  Serial.print(\"平均: \");\n  Serial.println(total / 8);\n  delay(200);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード",
+        "10kΩ可変抵抗"
+      ],
+      "usage_conditions": "10kΩ可変抵抗の中央をA0、両端をGNDと動作電圧へ接続。9600 bps。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:arduino_serial_led",
+      "name": "シリアルからLEDをON/OFF",
+      "description": "シリアルモニターから1か0を送って内蔵LEDを操作します。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:serial",
+      "tags": [
+        "Serial",
+        "LED"
+      ],
+      "code": "void setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n  Serial.begin(9600);\n  Serial.println(\"1: ON, 0: OFF\");\n}\n\nvoid loop() {\n  if (Serial.available() > 0) {\n    char command = (char)Serial.read();\n    if (command == '1') digitalWrite(LED_BUILTIN, HIGH);\n    if (command == '0') digitalWrite(LED_BUILTIN, LOW);\n  }\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード"
+      ],
+      "usage_conditions": "9600 bps。送信欄は1または0、改行形式は「なし」を推奨。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:arduino_serial_echo",
+      "name": "受信文字を返す",
+      "description": "Circuit Labのシリアルモニターから文字を送って確認します。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:serial",
+      "tags": [
+        "Serial",
+        "送受信"
+      ],
+      "code": "void setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  while (Serial.available() > 0) {\n    char letter = (char)Serial.read();\n    Serial.print(\"受信: \");\n    Serial.println(letter);\n  }\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード"
+      ],
+      "usage_conditions": "通信速度は9600 bps。改行形式を「なし」にすると1文字ずつ確認しやすくなります。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:arduino_blink_nonblocking",
+      "name": "待たずにLEDを点滅",
+      "description": "delayを使わず、他の処理も同時に進められる点滅です。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:time",
+      "tags": [
+        "millis",
+        "非同期"
+      ],
+      "code": "const unsigned long INTERVAL_MS = 500;\nunsigned long previous_ms = 0;\nbool led_on = false;\n\nvoid setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  unsigned long now = millis();\n  if (now - previous_ms >= INTERVAL_MS) {\n    previous_ms = now;\n    led_on = !led_on;\n    digitalWrite(LED_BUILTIN, led_on ? HIGH : LOW);\n  }\n  // ここにボタンの確認などを追加できる\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード"
+      ],
+      "usage_conditions": "LED_BUILTINのあるボード用。millis()の差分はunsigned longで扱います。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pi_button_counter",
+      "name": "Piのボタン押下を数える",
+      "description": "イベントでボタン押下を数えます。bounce_timeで簡易的にチャタリングを抑えます。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:button",
+      "tags": [
+        "GPIO",
+        "カウンタ"
+      ],
+      "code": "from gpiozero import Button\nfrom signal import pause\n\nbutton = Button(27, pull_up=True, bounce_time=0.05)\ncount = 0\n\ndef record_press():\n    global count\n    count += 1\n    print(f\"押した回数: {count}\")\n\nbutton.when_pressed = record_press\nprint(\"ボタンを押してください。停止ボタンで終了します。\")\npause()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "押しボタン"
+      ],
+      "usage_conditions": "ボタンをBCM27（物理13番）とGNDの間に接続。GPIOへ5Vを入れないでください。 gpiozeroがPiに必要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pi_pwm_fade",
+      "name": "PiのLEDをゆっくり明滅",
+      "description": "PWMLEDの0〜1の値を変えて明るさを調整します。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:led",
+      "tags": [
+        "PWM",
+        "GPIO"
+      ],
+      "code": "from gpiozero import PWMLED\nfrom time import sleep\n\nled = PWMLED(17)\ntry:\n    for value in range(0, 101, 5):\n        led.value = value / 100\n        sleep(0.04)\n    for value in range(100, -1, -5):\n        led.value = value / 100\n        sleep(0.04)\nfinally:\n    led.off()\n    led.close()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "LED",
+        "330Ω抵抗"
+      ],
+      "usage_conditions": "BCM17（物理11番）→330Ω抵抗→LED→GND。GPIOは3.3V専用。 gpiozeroがPiに必要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pi_two_leds",
+      "name": "PiのLEDを交互に点灯",
+      "description": "2本のLEDを順番に光らせます。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:led",
+      "tags": [
+        "GPIO",
+        "LED"
+      ],
+      "code": "from gpiozero import LED\nfrom time import sleep\n\nfirst = LED(17)\nsecond = LED(27)\ntry:\n    for _ in range(8):\n        first.on()\n        second.off()\n        sleep(0.4)\n        first.off()\n        second.on()\n        sleep(0.4)\nfinally:\n    first.off()\n    second.off()\n    first.close()\n    second.close()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "LED 2個",
+        "330Ω抵抗 2個"
+      ],
+      "usage_conditions": "BCM17（物理11番）とBCM27（物理13番）の各LEDに330Ω抵抗を直列に入れてGNDへ接続。GPIOは3.3V専用。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pi_pir_led",
+      "name": "人感センサーでLEDを点灯",
+      "description": "PIR人感センサーの変化をLEDへ反映します。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:sensor",
+      "tags": [
+        "PIR",
+        "動体検知"
+      ],
+      "code": "from gpiozero import LED, MotionSensor\nfrom signal import pause\n\nsensor = MotionSensor(4)\nled = LED(17)\nsensor.when_motion = led.on\nsensor.when_no_motion = led.off\nprint(\"動きを検知するとLEDが点灯します。停止ボタンで終了します。\")\npause()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "3.3V出力のPIRセンサー",
+        "LED",
+        "330Ω抵抗"
+      ],
+      "usage_conditions": "PIRの出力をBCM4（物理7番）へ接続。出力は必ず3.3V以下。BCM17（物理11番）→330Ω抵抗→LED→GND。GPIOは3.3V専用。 PIRの電源電圧・出力仕様を確認してください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pi_cpu_temperature",
+      "name": "PiのCPU温度を1回表示",
+      "description": "gpiozeroからPiのCPU温度を読みます。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:system",
+      "tags": [
+        "温度",
+        "CPU"
+      ],
+      "code": "from gpiozero import CPUTemperature\n\ntry:\n    cpu = CPUTemperature()\n    print(f\"CPU温度: {cpu.temperature:.1f}℃\")\n    cpu.close()\nexcept (OSError, RuntimeError) as error:\n    print(f\"温度を取得できません: {error}\")\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi"
+      ],
+      "usage_conditions": "センサーが利用できない環境では取得できません。gpiozeroがPiに必要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pi_system_snapshot",
+      "name": "Piのディスク空き容量を表示",
+      "description": "Piのホスト名とホームを含むファイルシステムの空きを表示します。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:system",
+      "tags": [
+        "ディスク",
+        "容量"
+      ],
+      "code": "from pathlib import Path\nfrom shutil import disk_usage\nfrom socket import gethostname\n\ntotal, used, free = disk_usage(Path.home())\nprint(f\"ホスト名: {gethostname()}\")\nprint(f\"ホームの空き容量: {free / (1024 ** 3):.1f} GiB\")\nprint(f\"使用率: {used / total * 100:.1f}%\")\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Raspberry Pi"
+      ],
+      "usage_conditions": "読み取り専用です。ディスクの場所はPi側のホームディレクトリです。",
+      "related_ids": [],
+      "verification": "software_checked",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_csv_log",
+      "name": "測定値をCSVに追記",
+      "description": "時刻付き測定値をCSVに追記します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:csv",
+      "tags": [
+        "csv",
+        "記録"
+      ],
+      "code": "import csv\nfrom datetime import datetime\nfrom pathlib import Path\n\npath = Path(\"measurements.csv\")\nnew_file = not path.exists()\nwith path.open(\"a\", encoding=\"utf-8\", newline=\"\") as file:\n    writer = csv.writer(file)\n    if new_file:\n        writer.writerow([\"time\", \"value\"])\n    writer.writerow([datetime.now().isoformat(timespec=\"seconds\"), 23.5])\nprint(f\"1件追記しました: {path.resolve()}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "同じフォルダのmeasurements.csvへ追記します。値23.5は例示値です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_csv_summary",
+      "name": "CSV測定値の平均を計算",
+      "description": "CSVから数値を読み、平均を計算します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:data",
+      "tags": [
+        "csv",
+        "平均"
+      ],
+      "code": "import csv\nfrom pathlib import Path\nfrom statistics import mean\n\npath = Path(\"measurements.csv\")\nif not path.is_file():\n    print(\"measurements.csvがありません。先にCSV記録例を実行してください。\")\nelse:\n    with path.open(encoding=\"utf-8\", newline=\"\") as file:\n        values = [float(row[\"value\"]) for row in csv.DictReader(file)]\n    print(f\"件数: {len(values)}\")\n    if values:\n        print(f\"平均: {mean(values):.2f}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "value列に数値が入ったmeasurements.csvを対象にします。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_frequency",
+      "name": "出現回数を数える",
+      "description": "ログやセンサー状態の集計に使えるCounterの例です。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:data",
+      "tags": [
+        "Counter",
+        "集計"
+      ],
+      "code": "from collections import Counter\n\nevents = [\"ON\", \"OFF\", \"ON\", \"ON\", \"OFF\"]\nfor name, count in Counter(events).most_common():\n    print(f\"{name}: {count}回\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "eventsを自分のデータへ変えてください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_statistics",
+      "name": "数値の平均・中央値・最大値",
+      "description": "測定値の傾向を見るための基本統計です。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:data",
+      "tags": [
+        "statistics",
+        "平均",
+        "中央値"
+      ],
+      "code": "from statistics import mean, median\n\nvalues = [18, 22, 19, 24, 21]\nif values:\n    print(f\"平均: {mean(values):.1f}\")\n    print(f\"中央値: {median(values)}\")\n    print(f\"最大: {max(values)}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "空リストでは計算しません。値は例示値です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_error",
+      "name": "数値変換の失敗を扱う",
+      "description": "例外処理で不正なデータを飛ばします。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:debug",
+      "tags": [
+        "try",
+        "except"
+      ],
+      "code": "values = [\"12\", \"7\", \"abc\", \"5\"]\nnumbers = []\nfor text in values:\n    try:\n        numbers.append(int(text))\n    except ValueError:\n        print(f\"数値ではないため除外: {text}\")\nprint(f\"有効な合計: {sum(numbers)}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "値を変えて、除外時の表示を確認してください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_file_note",
+      "name": "テキストを新規ファイルに保存",
+      "description": "実行ファイルと同じフォルダに新しいテキストファイルを作ります。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:files",
+      "tags": [
+        "Path",
+        "保存"
+      ],
+      "code": "from pathlib import Path\n\npath = Path(\"study_note.txt\")\ntry:\n    with path.open(\"x\", encoding=\"utf-8\") as file:\n        file.write(\"今日の学習: Pythonのファイル操作\\n\")\n    print(f\"保存しました: {path.resolve()}\")\nexcept FileExistsError:\n    print(\"同名ファイルが既にあります。上書きしません。\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "study_note.txtが存在すると上書きせず終了します。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_file_read",
+      "name": "テキストファイルを読む",
+      "description": "保存したUTF-8ファイルを読み取ります。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:files",
+      "tags": [
+        "Path",
+        "読み込み"
+      ],
+      "code": "from pathlib import Path\n\npath = Path(\"study_note.txt\")\nif path.is_file():\n    print(path.read_text(encoding=\"utf-8\"))\nelse:\n    print(\"study_note.txtがありません。先に保存例を実行してください。\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "同じフォルダのstudy_note.txtを対象にします。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_json_read",
+      "name": "JSON設定を読み取り検査",
+      "description": "JSONの読み取りとエラー処理を学びます。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:json",
+      "tags": [
+        "json",
+        "検証"
+      ],
+      "code": "import json\nfrom pathlib import Path\n\npath = Path(\"sample_settings.json\")\ntry:\n    data = json.loads(path.read_text(encoding=\"utf-8\"))\nexcept FileNotFoundError:\n    print(\"設定ファイルがありません。先にJSON保存例を実行してください。\")\nexcept json.JSONDecodeError as error:\n    print(f\"JSONの形式が不正です: {error}\")\nelse:\n    if isinstance(data, dict) and type(data.get(\"interval_seconds\")) is int:\n        print(f\"間隔: {data['interval_seconds']}秒\")\n    else:\n        print(\"interval_secondsが整数ではありません。\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "sample_settings.jsonを対象にし、コードは実行しません。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_json_create",
+      "name": "設定をJSONに新規保存",
+      "description": "辞書をJSON形式で保存します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:json",
+      "tags": [
+        "json",
+        "設定"
+      ],
+      "code": "import json\nfrom pathlib import Path\n\nsettings = {\"device\": \"sample\", \"interval_seconds\": 10, \"enabled\": True}\npath = Path(\"sample_settings.json\")\ntry:\n    with path.open(\"x\", encoding=\"utf-8\") as file:\n        json.dump(settings, file, ensure_ascii=False, indent=2)\n    print(f\"保存しました: {path.resolve()}\")\nexcept FileExistsError:\n    print(\"同名ファイルが既にあります。上書きしません。\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "sample_settings.jsonが存在すると上書きしません。認証情報を入れないでください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:pc_text_count",
+      "name": "文字列の単語数と文字数",
+      "description": "splitとlenで文章の長さを調べます。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:text",
+      "tags": [
+        "split",
+        "文字"
+      ],
+      "code": "text = \"Python makes small tools easy\"\nwords = text.split()\nprint(f\"単語数: {len(words)}\")\nprint(f\"文字数（空白を含む）: {len(text)}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "英語の空白区切りを想定した例です。日本語の単語分割には対応しません。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "intermediate"
+    },
+    {
+      "id": "std:arduino_button_counter",
+      "name": "ボタンを押した回数を表示",
+      "description": "押下の変化を数え、チャタリングを簡易的に抑えます。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:button",
+      "tags": [
+        "デバウンス",
+        "カウンタ"
+      ],
+      "code": "const int BUTTON_PIN = 2;\nbool previous_pressed = false;\nunsigned long last_change_ms = 0;\nint count = 0;\n\nvoid setup() {\n  pinMode(BUTTON_PIN, INPUT_PULLUP);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  bool pressed = digitalRead(BUTTON_PIN) == LOW;\n  unsigned long now = millis();\n  if (pressed != previous_pressed && now - last_change_ms >= 30) {\n    last_change_ms = now;\n    previous_pressed = pressed;\n    if (pressed) {\n      count++;\n      Serial.println(count);\n    }\n  }\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード",
+        "押しボタン"
+      ],
+      "usage_conditions": "D2とGNDの間にボタン。9600 bps。高速な連打では取りこぼす可能性があります。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:arduino_state_machine",
+      "name": "ボタンでLEDの3状態を切り替え",
+      "description": "ボタンを押すたび消灯・点灯・点滅を切り替える状態管理です。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:control",
+      "tags": [
+        "状態機械",
+        "millis"
+      ],
+      "code": "const int BUTTON_PIN = 2;\nint state = 0;\nbool previous_pressed = false;\nunsigned long last_press_ms = 0;\nunsigned long last_blink_ms = 0;\nbool blink_on = false;\n\nvoid setup() {\n  pinMode(BUTTON_PIN, INPUT_PULLUP);\n  pinMode(LED_BUILTIN, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  unsigned long now = millis();\n  bool pressed = digitalRead(BUTTON_PIN) == LOW;\n  if (pressed && !previous_pressed && now - last_press_ms >= 50) {\n    last_press_ms = now;\n    state = (state + 1) % 3;\n    Serial.print(\"状態: \");\n    Serial.println(state);\n  }\n  previous_pressed = pressed;\n  if (now - last_blink_ms >= 300) {\n    last_blink_ms = now;\n    blink_on = !blink_on;\n  }\n  digitalWrite(LED_BUILTIN, state == 1 || (state == 2 && blink_on) ? HIGH : LOW);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード",
+        "押しボタン"
+      ],
+      "usage_conditions": "D2とGNDの間にボタン。9600 bps。チャタリング抑制は簡易方式です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:arduino_hysteresis",
+      "name": "境界でちらつかないしきい値",
+      "description": "ONとOFFで別の境界を使い、入力の揺れによるちらつきを抑えます。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:control",
+      "tags": [
+        "ヒステリシス",
+        "センサー"
+      ],
+      "code": "const int ON_LEVEL = 650;\nconst int OFF_LEVEL = 550;\nbool active = false;\n\nvoid setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  int value = analogRead(A0);\n  if (!active && value >= ON_LEVEL) active = true;\n  if (active && value <= OFF_LEVEL) active = false;\n  digitalWrite(LED_BUILTIN, active ? HIGH : LOW);\n  Serial.println(value);\n  delay(100);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduino Uno互換ボード",
+        "10kΩ可変抵抗"
+      ],
+      "usage_conditions": "Unoの10bit入力を想定。A0に10kΩ可変抵抗。ON_LEVELはOFF_LEVELより大きくします。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:arduino_two_timers",
+      "name": "LEDと通信を別周期で動かす",
+      "description": "delayを使わず、LED点滅とA0報告を独立した周期で動かします。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:time",
+      "tags": [
+        "millis",
+        "スケジューラ"
+      ],
+      "code": "unsigned long last_led_ms = 0;\nunsigned long last_report_ms = 0;\nbool led_on = false;\n\nvoid setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  unsigned long now = millis();\n  if (now - last_led_ms >= 500) {\n    last_led_ms = now;\n    led_on = !led_on;\n    digitalWrite(LED_BUILTIN, led_on ? HIGH : LOW);\n  }\n  if (now - last_report_ms >= 2000) {\n    last_report_ms = now;\n    Serial.print(\"A0: \");\n    Serial.println(analogRead(A0));\n  }\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード"
+      ],
+      "usage_conditions": "9600 bps。A0を使う場合は電圧範囲内のセンサーまたは可変抵抗を接続。未接続時の値は不定です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:pi_press_duration",
+      "name": "ボタンを押した時間を測る",
+      "description": "monotonicでボタンを押していた長さを測ります。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:button",
+      "tags": [
+        "時間",
+        "イベント"
+      ],
+      "code": "from gpiozero import Button\nfrom signal import pause\nfrom time import monotonic\n\nbutton = Button(27, pull_up=True, bounce_time=0.05)\nstate = {\"start\": None}\n\ndef pressed():\n    state[\"start\"] = monotonic()\n\ndef released():\n    if state[\"start\"] is not None:\n        duration = monotonic() - state[\"start\"]\n        print(f\"押していた時間: {duration:.2f}秒\")\n        state[\"start\"] = None\n\nbutton.when_pressed = pressed\nbutton.when_released = released\nprint(\"ボタンを押してください。停止ボタンで終了します。\")\npause()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "押しボタン"
+      ],
+      "usage_conditions": "ボタンをBCM27（物理13番）とGNDの間に接続。GPIOへ5Vを入れないでください。 gpiozeroがPiに必要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:pi_motion_log",
+      "name": "人感イベントをCSVに記録",
+      "description": "PIRの反応を時刻付きCSVに追記します。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:csv",
+      "tags": [
+        "PIR",
+        "CSV"
+      ],
+      "code": "import csv\nfrom datetime import datetime\nfrom pathlib import Path\nfrom signal import pause\nfrom gpiozero import MotionSensor\n\npath = Path(\"motion_log.csv\")\nsensor = MotionSensor(4)\n\ndef record_motion():\n    first = not path.exists()\n    with path.open(\"a\", encoding=\"utf-8\", newline=\"\") as file:\n        writer = csv.writer(file)\n        if first:\n            writer.writerow([\"time\", \"event\"])\n        writer.writerow([datetime.now().isoformat(timespec=\"seconds\"), \"motion\"])\n    print(f\"動きを記録: {path.resolve()}\")\n\nsensor.when_motion = record_motion\nprint(\"動きを待っています。停止ボタンで終了します。\")\npause()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "3.3V出力のPIRセンサー"
+      ],
+      "usage_conditions": "PIR出力はBCM4へ3.3V以下で接続。Piの実行ごとの専用フォルダに保存され、次回実行には引き継がれません。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:pi_motion_alarm",
+      "name": "人感センサーのイベント通知",
+      "description": "PIRが動きを検知した時だけコンソールへ表示します。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:sensor",
+      "tags": [
+        "PIR",
+        "通知"
+      ],
+      "code": "from datetime import datetime\nfrom gpiozero import MotionSensor\nfrom signal import pause\n\nsensor = MotionSensor(4)\n\ndef report_motion():\n    print(f\"動きを検出: {datetime.now():%H:%M:%S}\")\n\nsensor.when_motion = report_motion\nprint(\"監視中。停止ボタンで終了します。\")\npause()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "3.3V出力のPIRセンサー"
+      ],
+      "usage_conditions": "PIR出力をBCM4（物理7番）へ3.3V以下で接続。センサーは警報装置の代わりにはなりません。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:pc_budget",
+      "name": "支出CSVを集計する",
+      "description": "カテゴリー別の支出を集計する小さな実用ツールです。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:data",
+      "tags": [
+        "CSV",
+        "家計",
+        "集計"
+      ],
+      "code": "import csv\nfrom collections import defaultdict\nfrom pathlib import Path\n\npath = Path(\"expenses.csv\")\nif not path.exists():\n    with path.open(\"x\", encoding=\"utf-8\", newline=\"\") as file:\n        writer = csv.writer(file)\n        writer.writerows([[\"category\", \"yen\"], [\"部品\", 450], [\"工具\", 900], [\"部品\", 120]])\ntotals = defaultdict(int)\nwith path.open(encoding=\"utf-8\", newline=\"\") as file:\n    for row in csv.DictReader(file):\n        totals[row[\"category\"]] += int(row[\"yen\"])\nfor category, yen in sorted(totals.items()):\n    print(f\"{category}: {yen}円\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "初回のみ同じフォルダにexpenses.csvを作ります。既存ファイルは上書きしません。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:pc_validate_rows",
+      "name": "CSVの不正行を検出",
+      "description": "CSVの行番号を付けて入力ミスを探します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:debug",
+      "tags": [
+        "CSV",
+        "検証"
+      ],
+      "code": "import csv\nfrom pathlib import Path\n\npath = Path(\"measurements.csv\")\nif not path.is_file():\n    print(\"measurements.csvがありません。\")\nelse:\n    with path.open(encoding=\"utf-8\", newline=\"\") as file:\n        reader = csv.DictReader(file)\n        if not reader.fieldnames or \"value\" not in reader.fieldnames:\n            print(\"value列がありません。\")\n        else:\n            for number, row in enumerate(reader, start=2):\n                try:\n                    value = float(row[\"value\"])\n                except (TypeError, ValueError):\n                    print(f\"{number}行目: 数値ではありません\")\n                else:\n                    print(f\"{number}行目: {value}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "measurements.csvを読み取り、変更しません。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:pc_checksum",
+      "name": "ファイルのSHA-256を計算",
+      "description": "大きなファイルも分割して読み、内容の指紋を計算します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:files",
+      "tags": [
+        "hashlib",
+        "SHA-256"
+      ],
+      "code": "import hashlib\nfrom pathlib import Path\n\npath = Path(\"study_note.txt\")\nif not path.is_file():\n    print(\"study_note.txtがありません。先にテキスト保存例を実行してください。\")\nelse:\n    digest = hashlib.sha256()\n    with path.open(\"rb\") as file:\n        for chunk in iter(lambda: file.read(65536), b\"\"):\n            digest.update(chunk)\n    print(digest.hexdigest())\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "同じフォルダのstudy_note.txtを読み取ります。ファイルは変更しません。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:pc_tasks",
+      "name": "JSONでタスクを記録",
+      "description": "JSONファイルへタスクを追加して一覧を表示します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:json",
+      "tags": [
+        "JSON",
+        "タスク"
+      ],
+      "code": "import json\nfrom pathlib import Path\n\npath = Path(\"tasks.json\")\nif path.exists():\n    tasks = json.loads(path.read_text(encoding=\"utf-8\"))\nelse:\n    tasks = []\nif not isinstance(tasks, list):\n    raise ValueError(\"tasks.jsonは配列である必要があります\")\nnew_task = \"センサーの配線を確認\"\ntasks.append({\"title\": new_task, \"done\": False})\npath.write_text(json.dumps(tasks, ensure_ascii=False, indent=2), encoding=\"utf-8\")\nfor number, task in enumerate(tasks, start=1):\n    print(f\"{number}. {task['title']}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "tasks.jsonを更新します。実行前に必要ならバックアップしてください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
+    },
+    {
+      "id": "std:pc_log_filter",
+      "name": "ログから警告だけを抽出",
+      "description": "大きなログを1行ずつ読み、必要な行だけ表示します。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:text",
+      "tags": [
+        "ログ",
+        "検索"
+      ],
+      "code": "from pathlib import Path\n\npath = Path(\"app.log\")\nif not path.exists():\n    print(\"app.logがありません。同じフォルダに置いてください。\")\nelse:\n    with path.open(encoding=\"utf-8\", errors=\"replace\") as file:\n        for number, line in enumerate(file, start=1):\n            if \"WARNING\" in line or \"ERROR\" in line:\n                print(f\"{number}: {line.rstrip()}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "app.logを読み取り、変更しません。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-01T00:00:00+09:00",
+      "updated_at": "2026-12-01T00:00:00+09:00",
+      "parameters": [],
+      "source_id": null,
+      "level": "advanced"
     }
   ]
 }
