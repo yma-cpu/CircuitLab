@@ -28,7 +28,7 @@
 
 Ver.0.4.9では共通スキーマ1を維持し、任意の`level`を追加した。値は`beginner`・`intermediate`・`advanced`で、古い項目にこのフィールドがない場合は`beginner`として読み込む。標準辞書は58件・19分類とし、対象機器と難易度で絞れるようにした。初級から上級への学習順と参照した公式資料は[`docs/assist-catalog.md`](assist-catalog.md)に記す。
 
-Ver.0.4.8で`schema_version: 1`の標準辞書を同梱した。最上位は`categories`（`id`, `name`）と`items`の配列で、項目は下表の共通フィールドを持つ。対象値は`python`・`pi`・`arduino`、言語値は`python`・`arduino_cpp`、種類は`COMMAND`・`SNIPPET`・`TEMPLATE`とした。検証状態は`unverified`・`software_checked`・`hardware_verified`を使う。日時はタイムゾーン付きISO 8601形式、IDは`std:`または`user:`で始める。読み込み時にサイズ・件数・必須フィールド・重複ID・関連ID・対象と言語の一致を確認する。現段階で`parameters`は空配列だけを許可し、未対応のプレースホルダー付きコードは拒否する。
+Ver.0.4.8で`schema_version: 1`の標準辞書を同梱した。最上位は`categories`（`id`, `name`）と`items`の配列で、項目は下表の共通フィールドを持つ。対象値は`python`・`pi`・`arduino`、言語値は`python`・`arduino_cpp`、種類は`COMMAND`・`SNIPPET`・`TEMPLATE`とした。検証状態は`unverified`・`software_checked`・`hardware_verified`を使う。日時はタイムゾーン付きISO 8601形式、IDは`std:`または`user:`で始める。読み込み時にサイズ・件数・必須フィールド・重複ID・関連ID・対象と言語の一致を確認する。Ver.0.4.10までは`parameters`に空配列だけを許可した。Ver.0.4.11からは定義済みの置換名と一致するTEMPLATEのパラメータを許可し、不正な構文と未知の置換名を拒否する。
 
 共通スキーマには`schema_version`を設ける。標準辞書はアプリに同梱した**読み取り専用JSON**、ユーザー辞書はユーザーデータ領域のJSONとする。パレットや画面設定を持つ既存の`settings.json`とは分ける。Ver.0.4.10の保存先はmacOSでは`~/Library/Application Support/CircuitLab/library/user_library.json`、Linuxでは`${XDG_DATA_HOME:-~/.local/share}/CircuitLab/library/user_library.json`である。ユーザー辞書の最上位は`schema_version`・`categories`・`items`・`favorites`で、お気に入りはIDだけを保存する。アプリ起動時は読まず、ASSISTを開くときに読み込む。
 
@@ -51,12 +51,13 @@ Ver.0.4.10ではインポート時に形式・版・型・512KBの上限・ID重
 
 ## パラメータ付きTEMPLATE
 
-コード内の`{{PARAM_NAME}}`を、定義済みの値だけで置換する。パラメータには名称、説明、型、初期値、最小値、最大値、選択肢、表示単位を設ける。GUIで値を変更したときは軽量な検証とプレビュー更新だけを行う。
+Ver.0.4.11ではコード内の`{{PARAM_NAME}}`を、定義済みの値だけで置換する。パラメータは`name`、`label`、`description`、`type`、`default`、`min`、`max`、`choices`、`unit`を持つ。`name`は英大文字から始まる英大文字・数字・アンダースコアで最大32文字、1項目最大20件とする。初期値は文字列として保存し、数値範囲はJSONの数値または`null`、選択肢は文字列の配列とする。GUIで値を変更したときは軽量な検証とプレビュー更新だけを行う。旧データの`parameters: []`は引き続き読める。
 
 - 初期段階で扱う型は整数、小数、真偽値、識別子、文字列、選択肢を想定する。数値の範囲、選択肢、識別子の文法を検証する。
 - 文字列は対象言語に合う**文字列リテラル全体**としてエスケープして挿入し、テンプレート側ではプレースホルダーを引用符で囲まない。真偽値もPythonとArduino C++の表記に合わせる。自由なコード片や式をパラメータとして評価しない。単位は表示用とし、暗黙の単位変換をしない。
 - 未定義のプレースホルダー、必要項目の未入力、型不一致は作成を止めて該当箇所を示す。ユーザー自身が定義・編集できるが、任意のPython式や`eval`は使わない。
 - 生成後もコードは自動実行しない。GPIO/電圧/回路や必要なライブラリはプレビューとともに表示する。
+- 標準辞書にはPCの文字列・回数、Arduinoの点滅間隔、PiのLED点灯時間を変える3つの例を追加した。いずれも初期値と許容範囲を定義する。パラメータを含む項目は値入力画面のプレビューを経て新規ファイルに生成する。
 
 ## 画面構成と操作
 

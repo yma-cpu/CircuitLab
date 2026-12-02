@@ -1720,6 +1720,139 @@
       "parameters": [],
       "source_id": null,
       "level": "advanced"
+    },
+    {
+      "id": "std:pc_parameter_repeat",
+      "name": "メッセージを指定回数表示",
+      "description": "文字列と回数を入力して、新しいPythonファイルを作ります。",
+      "targets": [
+        "python"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:time",
+      "tags": [
+        "sleep",
+        "タイマー"
+      ],
+      "code": "MESSAGE = {{MESSAGE}}\nCOUNT = {{COUNT}}\n\nfor number in range(COUNT):\n    print(f\"{number + 1}: {MESSAGE}\")\n",
+      "required_libraries": [],
+      "required_hardware": [],
+      "usage_conditions": "このPCのPythonで実行します。値を確認してから保存・実行してください。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-02T00:00:00+09:00",
+      "updated_at": "2026-12-02T00:00:00+09:00",
+      "parameters": [
+        {
+          "name": "MESSAGE",
+          "label": "表示する文字",
+          "description": "表示する内容を入力します。",
+          "type": "string",
+          "default": "こんにちは",
+          "min": null,
+          "max": null,
+          "choices": [],
+          "unit": ""
+        },
+        {
+          "name": "COUNT",
+          "label": "回数",
+          "description": "1〜20回の範囲で入力します。",
+          "type": "integer",
+          "default": "3",
+          "min": 1,
+          "max": 20,
+          "choices": [],
+          "unit": "回"
+        }
+      ],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:arduino_parameter_blink",
+      "name": "間隔を変える内蔵LED点滅",
+      "description": "点滅間隔を100〜5000ミリ秒で変えられます。",
+      "targets": [
+        "arduino"
+      ],
+      "language": "arduino_cpp",
+      "kind": "TEMPLATE",
+      "category_id": "std:led",
+      "tags": [
+        "Blink",
+        "LED"
+      ],
+      "code": "const unsigned long INTERVAL_MS = {{INTERVAL_MS}};\n\nvoid setup() {\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(INTERVAL_MS);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(INTERVAL_MS);\n}\n",
+      "required_libraries": [],
+      "required_hardware": [
+        "Arduinoボード"
+      ],
+      "usage_conditions": "LED_BUILTINのあるボード用。生成後にボードを確認してからコンパイル・書込します。書込後は動き続けます。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-02T00:00:00+09:00",
+      "updated_at": "2026-12-02T00:00:00+09:00",
+      "parameters": [
+        {
+          "name": "INTERVAL_MS",
+          "label": "点滅間隔",
+          "description": "100〜5000ミリ秒で指定します。",
+          "type": "integer",
+          "default": "500",
+          "min": 100,
+          "max": 5000,
+          "choices": [],
+          "unit": "ms"
+        }
+      ],
+      "source_id": null,
+      "level": "beginner"
+    },
+    {
+      "id": "std:pi_parameter_led",
+      "name": "点灯時間を変えるPiのLED",
+      "description": "BCM17につないだLEDの点灯時間を変えられます。",
+      "targets": [
+        "pi"
+      ],
+      "language": "python",
+      "kind": "TEMPLATE",
+      "category_id": "std:led",
+      "tags": [
+        "GPIO",
+        "LED"
+      ],
+      "code": "from gpiozero import LED\nfrom time import sleep\n\nled = LED(17)\ntry:\n    led.on()\n    sleep({{SECONDS}})\nfinally:\n    led.off()\n    led.close()\n",
+      "required_libraries": [
+        "gpiozero"
+      ],
+      "required_hardware": [
+        "Raspberry Pi",
+        "LED",
+        "330Ω抵抗"
+      ],
+      "usage_conditions": "BCM17（物理11番）→330Ω抵抗→LED→GND。GPIOは3.3V専用。Piにgpiozeroが必要です。",
+      "related_ids": [],
+      "verification": "unverified",
+      "created_at": "2026-12-02T00:00:00+09:00",
+      "updated_at": "2026-12-02T00:00:00+09:00",
+      "parameters": [
+        {
+          "name": "SECONDS",
+          "label": "点灯時間",
+          "description": "0.1〜10秒で指定します。",
+          "type": "float",
+          "default": "3.0",
+          "min": 0.1,
+          "max": 10,
+          "choices": [],
+          "unit": "秒"
+        }
+      ],
+      "source_id": null,
+      "level": "beginner"
     }
   ]
 }

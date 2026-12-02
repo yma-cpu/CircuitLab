@@ -14,6 +14,7 @@ from circuit_lab.project_transfer_dialog import ProjectTransferDialog
 from circuit_lab.pi_targets import validate_target
 from circuit_lab.theme import THEMES
 from circuit_lab.user_library_dialogs import ImportConflictDialog, ItemDialog
+from circuit_lab.template_dialogs import ParameterDefinitionDialog, ParameterManager, TemplateValuesDialog
 
 
 def main():
@@ -206,6 +207,46 @@ def main():
                      patch("circuit_lab.assist_window.messagebox.askyesno", return_value=True):
                     assist.import_library()
                 assert len(assist.user_library.data["items"]) == 4
+                def accept_template_item():
+                    dialog = next(child for child in assist.winfo_children() if isinstance(child, ItemDialog))
+                    dialog.name.set("値を選ぶひな形")
+                    dialog.kind.set("ひな形")
+                    dialog.code.delete("1.0", "end")
+                    dialog.code.insert("1.0", "print({{COUNT}})\n")
+                    def accept_parameter_manager():
+                        manager = next(child for child in dialog.winfo_children() if isinstance(child, ParameterManager))
+                        def accept_definition():
+                            definition = next(child for child in manager.winfo_children() if isinstance(child, ParameterDefinitionDialog))
+                            definition.variables["name"].set("COUNT")
+                            definition.variables["label"].set("回数")
+                            definition.variables["default"].set("3")
+                            definition.variables["min"].set("0")
+                            definition.variables["max"].set("10")
+                            definition._accept()
+                        app.after(100, accept_definition)
+                        manager._add()
+                        assert len(manager.parameters) == 1
+                        manager._accept()
+                    app.after(100, accept_parameter_manager)
+                    dialog._edit_parameters()
+                    dialog.confirmed.set(True)
+                    dialog._accept()
+                app.after(100, accept_template_item)
+                assist.create_item()
+                assert assist._selected().name == "値を選ぶひな形"
+                app._replace_text("")
+                def accept_template_values():
+                    dialog = next(child for child in assist.winfo_children() if isinstance(child, TemplateValuesDialog))
+                    assert dialog.winfo_height() <= dialog.winfo_screenheight()
+                    dialog.variables["COUNT"].set("20")
+                    assert str(dialog.create_button.cget("state")) == "disabled"
+                    dialog.variables["COUNT"].set("7")
+                    assert "print(7)" in dialog.preview.get("1.0", "end")
+                    dialog._accept()
+                app.after(100, accept_template_values)
+                with patch("circuit_lab.app.messagebox.askyesnocancel", return_value=False):
+                    assist.insert_selected()
+                assert app.editor.text.get("1.0", "end-1c") == "print(7)\n"
                 app._replace_text("")
                 assist.source_filter.set("標準")
                 assist.query.set("文字を表示")
@@ -264,7 +305,8 @@ def main():
                 assert len(app.panel_windows) == 0
             finally:
                 if app.winfo_exists():
-                    app._close()
+                    with patch("circuit_lab.app.messagebox.askyesnocancel", return_value=False):
+                        app._close()
             panels = default_panel_layout()
             panels["collapsed"] = True
             for name in ("console", "serial"):

@@ -1,5 +1,6 @@
 """Small modal forms for user code items, categories, and import conflicts."""
 
+import copy
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
@@ -68,6 +69,7 @@ class ItemDialog(tk.Toplevel):
         self.libraries = tk.StringVar(value=", ".join(item.required_libraries) if item else "")
         self.hardware = tk.StringVar(value=", ".join(item.required_hardware) if item else "")
         self.confirmed = tk.BooleanVar(value=False)
+        self.parameters = copy.deepcopy(list(item.parameters)) if item else []
 
         def entry_row(row, label, variable, values=None):
             ttk.Label(left, text=label).grid(row=row * 2, column=0, sticky="w", pady=(3, 0))
@@ -90,6 +92,9 @@ class ItemDialog(tk.Toplevel):
         entry_row(6, "タグ（カンマ区切り）", self.tags)
         entry_row(7, "必要なライブラリ（カンマ区切り）", self.libraries)
         entry_row(8, "必要な機器（カンマ区切り）", self.hardware)
+        ttk.Button(left, text="ひな形のパラメータを編集...", command=self._edit_parameters).grid(
+            row=18, column=0, sticky="ew", pady=(6, 0),
+        )
 
         ttk.Label(right, text="説明").grid(row=0, column=0, sticky="w")
         self.description = tk.Text(right, height=3, wrap="word", undo=True)
@@ -124,6 +129,19 @@ class ItemDialog(tk.Toplevel):
             widget.configure(background=colors["editor_background"], foreground=colors["foreground"],
                              insertbackground=colors["foreground"], selectbackground=colors["selection"])
 
+    def _edit_parameters(self):
+        if _value_for(KIND_OPTIONS, self.kind.get()) != "TEMPLATE":
+            messagebox.showinfo("パラメータ", "種類を「ひな形」にしてから設定してください。", parent=self)
+            return
+        from circuit_lab.template_dialogs import ParameterManager
+
+        language = "arduino_cpp" if _value_for(TARGET_OPTIONS, self.targets.get()) == ("arduino",) else "python"
+        dialog = ParameterManager(self, self.parameters, language)
+        self.wait_window(dialog)
+        self.grab_set()
+        if dialog.result is not None:
+            self.parameters = dialog.result
+
     def _accept(self):
         if not self.confirmed.get():
             messagebox.showwarning("登録の確認", "コードに秘密情報がないことを確認してください。", parent=self)
@@ -148,6 +166,7 @@ class ItemDialog(tk.Toplevel):
             "usage_conditions": self.conditions.get("1.0", "end-1c").strip(),
             "verification": _value_for(VERIFY_OPTIONS, self.verification.get()),
             "level": _value_for(LEVEL_OPTIONS, self.level.get()),
+            "parameters": copy.deepcopy(self.parameters),
         }
         try:
             self.master.user_library.validate_draft(fields, self.item_id)

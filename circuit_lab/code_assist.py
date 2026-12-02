@@ -1,8 +1,10 @@
 """Offline, read-only code assist catalog and insertion rules."""
 
 import json
+import keyword
 import re
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from importlib.resources import files
 
@@ -16,6 +18,12 @@ VERIFICATIONS = ("unverified", "software_checked", "hardware_verified")
 LEVELS = ("beginner", "intermediate", "advanced")
 ID_PATTERN = re.compile(r"^(std|user):[a-z][a-z0-9_.-]{1,79}$")
 PLACEHOLDER_PATTERN = re.compile(r"{{[^{}]*}}")
+TEMPLATE_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,31}\Z")
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+INTEGER = re.compile(r"[+-]?[0-9]+\Z")
+DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
+PARAMETER_TYPES = ("integer", "float", "boolean", "identifier", "string", "choice")
+CPP_KEYWORDS = frozenset("auto break case char class const constexpr continue default delete do double else enum extern false float for goto if inline int long namespace new nullptr operator private protected public return short signed sizeof static struct switch template this throw true try typedef typename union unsigned using virtual void volatile while".split())
 
 
 class CatalogError(ValueError):
@@ -57,6 +65,105 @@ def _strings(value, label, limit=20):
     return tuple(_text(entry, label, 120, required=True) for entry in value)
 
 
+def _number(text, integer=False):
+    if not isinstance(text, str) or len(text) > 80 or not (INTEGER if integer else DECIMAL).fullmatch(text):
+        raise CatalogError("数値の形式が不正です。")
+    try:
+        value = Decimal(text)
+    except InvalidOperation as error:
+        raise CatalogError("数値の形式が不正です。") from error
+    if not value.is_finite() or abs(value) > Decimal("1e12") or (value and abs(value) < Decimal("1e-12")):
+        raise CatalogError("数値は絶対値で1e-12〜1e12の範囲にしてください。")
+    return value
+
+
+def _parameter_value(parameter, raw, language):
+    name = parameter["name"]
+    kind = parameter["type"]
+    if not isinstance(raw, str) or len(raw) > 200 or (kind != "string" and not raw.strip()):
+        raise CatalogError(f"{name}: 値を入力してください（最大200文字）。")
+    if kind in {"integer", "float"}:
+        try:
+            number = _number(raw, kind == "integer")
+        except CatalogError as error:
+            raise CatalogError(f"{name}: {error}") from error
+        if parameter["min"] is not None and number < Decimal(str(parameter["min"])):
+            raise CatalogError(f"{name}: 最小値は{parameter['min']}です。")
+        if parameter["max"] is not None and number > Decimal(str(parameter["max"])):
+            raise CatalogError(f"{name}: 最大値は{parameter['max']}です。")
+        result = str(int(number)) if kind == "integer" else format(number.normalize(), "f")
+        return result + ".0" if kind == "float" and "." not in result else result
+    if kind == "boolean":
+        if raw not in {"true", "false"}:
+            raise CatalogError(f"{name}: true または false を選んでください。")
+        return ("True" if raw == "true" else "False") if language == "python" else raw
+    if kind == "identifier":
+        if not IDENTIFIER.fullmatch(raw) or keyword.iskeyword(raw) or (language == "arduino_cpp" and raw in CPP_KEYWORDS):
+            raise CatalogError(f"{name}: 識別子には英数字と_を使い、先頭を数字にしないでください。")
+        return raw
+    if kind == "choice" and raw not in parameter["choices"]:
+        raise CatalogError(f"{name}: 選択肢から選んでください。")
+    if language == "python":
+        return json.dumps(raw, ensure_ascii=True)
+    # Fixed-width octal escapes preserve UTF-8 bytes without C++ hex-escape ambiguity.
+    escaped = ''.join(chr(byte) if 32 <= byte < 127 and byte not in (34, 92)
+                      else '\\"' if byte == 34 else '\\\\' if byte == 92 else f"\\{byte:03o}"
+                      for byte in raw.encode("utf-8"))
+    return '"' + escaped + '"'
+
+
+def validate_parameters(parameters, code, kind, language):
+    if not isinstance(parameters, (list, tuple)) or len(parameters) > 20:
+        raise CatalogError("パラメータは20件以下の一覧にしてください。")
+    if kind != "TEMPLATE" and parameters:
+        raise CatalogError("パラメータはひな形だけで使用できます。")
+    tokens = PLACEHOLDER_PATTERN.findall(code)
+    if code.count("{{") != len(tokens) or code.count("}}") != len(tokens):
+        raise CatalogError("置換名は{{NAME}}の形式で入力してください。")
+    names = set()
+    for parameter in parameters:
+        if not isinstance(parameter, dict) or set(parameter) != {"name", "label", "description", "type", "default", "min", "max", "choices", "unit"}:
+            raise CatalogError("パラメータ定義の項目が不足または過剰です。")
+        name = parameter["name"]
+        if not isinstance(name, str) or not TEMPLATE_NAME.fullmatch(name) or name in names:
+            raise CatalogError("パラメータ名が不正または重複しています。")
+        names.add(name)
+        for field, limit in (("label", 80), ("description", 300), ("unit", 30)):
+            _text(parameter[field], f"{name}: {field}", limit, required=field == "label")
+        if parameter["type"] not in PARAMETER_TYPES:
+            raise CatalogError(f"{name}: 型が不正です。")
+        choices = parameter["choices"]
+        if not isinstance(choices, list) or len(choices) > 20 or any(not isinstance(value, str) or not value or len(value) > 80 for value in choices) or len(set(choices)) != len(choices):
+            raise CatalogError(f"{name}: 選択肢が不正です。")
+        if (parameter["type"] == "choice") != bool(choices):
+            raise CatalogError(f"{name}: 選択式だけに1件以上の選択肢を設定してください。")
+        bounds = (parameter["min"], parameter["max"])
+        if parameter["type"] not in {"integer", "float"} and any(value is not None for value in bounds):
+            raise CatalogError(f"{name}: 範囲は数値型だけに設定できます。")
+        for bound in bounds:
+            if bound is not None and (type(bound) not in {int, float} or not Decimal(str(bound)).is_finite() or abs(Decimal(str(bound))) > Decimal("1e12")):
+                raise CatalogError(f"{name}: 範囲の値が不正です。")
+            if bound is not None and parameter["type"] == "integer" and type(bound) is not int:
+                raise CatalogError(f"{name}: 整数の範囲は整数で指定してください。")
+        if all(value is not None for value in bounds) and bounds[0] > bounds[1]:
+            raise CatalogError(f"{name}: 最小値が最大値を超えています。")
+        _parameter_value(parameter, parameter["default"], language)
+    token_names = {token[2:-2] for token in tokens}
+    if token_names != names:
+        raise CatalogError("コード内の置換名とパラメータ定義を一致させてください。")
+    return tuple(parameters)
+
+
+def render_template(item, values):
+    if item.kind != "TEMPLATE":
+        raise CatalogError("ひな形だけが値の置換に対応します。")
+    if not isinstance(values, dict) or set(values) != {parameter["name"] for parameter in item.parameters}:
+        raise CatalogError("入力項目が不足または過剰です。")
+    replacements = {parameter["name"]: _parameter_value(parameter, values[parameter["name"]], item.language)
+                    for parameter in item.parameters}
+    return PLACEHOLDER_PATTERN.sub(lambda match: replacements[match.group()[2:-2]], item.code)
+
+
 def validate_catalog(data):
     """Validate a versioned catalog before exposing any records to the UI."""
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
@@ -96,10 +203,7 @@ def validate_catalog(data):
         if not isinstance(category_id, str) or category_id not in names:
             raise CatalogError(f"{item_id}: カテゴリーが見つかりません。")
         code = _text(record["code"], "code", 20_000, required=True)
-        if PLACEHOLDER_PATTERN.search(code):
-            raise CatalogError(f"{item_id}: パラメータ付きコードはVer.0.4.11以降で利用できます。")
-        if record["parameters"] != []:
-            raise CatalogError(f"{item_id}: パラメータはVer.0.4.11以降で利用できます。")
+        parameters = validate_parameters(record["parameters"], code, kind, language)
         verification = record["verification"]
         if verification not in VERIFICATIONS:
             raise CatalogError(f"{item_id}: 検証状態が不正です。")
@@ -131,7 +235,7 @@ def validate_catalog(data):
             related_ids=_strings(record["related_ids"], "related_ids"),
             verification=verification,
             created_at=timestamps[0], updated_at=timestamps[1],
-            parameters=(), source_id=source_id, level=level,
+            parameters=parameters, source_id=source_id, level=level,
         )
         items.append(item)
     for item in items:
@@ -165,6 +269,8 @@ def insertion_text(item, mode, line_prefix=""):
     if mode not in TARGETS or mode not in item.targets or LANGUAGES[mode] != item.language:
         raise CatalogError("現在の対象機器・言語ではこの項目を挿入できません。")
     if item.kind == "TEMPLATE":
+        if item.parameters:
+            raise CatalogError("パラメータの値を確認してから新規ファイルを作成してください。")
         return item.code
     indent = line_prefix[:len(line_prefix) - len(line_prefix.lstrip(" \t"))]
     return "\n".join(indent + line if index and line else line

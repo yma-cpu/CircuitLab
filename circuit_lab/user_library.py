@@ -17,7 +17,7 @@ from circuit_lab.code_assist import CatalogError, ID_PATTERN, MAX_CATALOG_BYTES,
 
 
 SECRET_PATTERN = re.compile(r"-----BEGIN (?:(?:OPENSSH|RSA|EC) )?PRIVATE KEY-----|(?i:password|api[_-]?key|secret|token)\s*[:=]", re.MULTILINE)
-EDITABLE_FIELDS = frozenset({"name", "description", "targets", "language", "kind", "category_id", "tags", "code", "required_libraries", "required_hardware", "usage_conditions", "verification", "level"})
+EDITABLE_FIELDS = frozenset({"name", "description", "targets", "language", "kind", "category_id", "tags", "code", "required_libraries", "required_hardware", "usage_conditions", "verification", "level", "parameters"})
 
 
 def library_path():
@@ -189,7 +189,7 @@ class UserLibrary:
         if item_id is None:
             stamp = _now()
             trial["items"].append({**copy.deepcopy(fields), "id": _new_id(), "created_at": stamp,
-                                   "updated_at": stamp, "parameters": [], "related_ids": [], "source_id": None})
+                                   "updated_at": stamp, "related_ids": [], "source_id": None})
         else:
             if not item_id.startswith("user:"):
                 raise CatalogError("標準辞書の項目は編集できません。")
@@ -205,7 +205,7 @@ class UserLibrary:
         item_id = _new_id()
         stamp = _now()
         record = {**copy.deepcopy(fields), "id": item_id, "created_at": stamp, "updated_at": stamp,
-                  "parameters": [], "related_ids": [], "source_id": source_id}
+                  "related_ids": [], "source_id": source_id}
         self._change(lambda data: data["items"].append(record))
         return item_id
 
@@ -226,7 +226,7 @@ class UserLibrary:
     def clone_item(self, item):
         record = json.loads(json.dumps(asdict(item)))
         fields = {key: value for key, value in record.items()
-                  if key not in {"id", "created_at", "updated_at", "parameters", "related_ids", "source_id"}}
+                  if key not in {"id", "created_at", "updated_at", "related_ids", "source_id"}}
         fields["name"] += "（コピー）"
         fields["verification"] = "unverified"
         return self.create_item(fields, source_id=item.id if item.id.startswith("std:") else item.source_id)

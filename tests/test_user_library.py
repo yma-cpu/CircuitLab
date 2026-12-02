@@ -16,7 +16,7 @@ def fields(category_id="std:basic", name="自分の例"):
         "language": "python", "kind": "SNIPPET", "category_id": category_id,
         "tags": ["練習"], "code": "print('ok')\n", "required_libraries": [],
         "required_hardware": [], "usage_conditions": "保存してから確認", "verification": "unverified",
-        "level": "beginner",
+        "level": "beginner", "parameters": [],
     }
 
 

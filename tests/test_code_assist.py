@@ -8,7 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from circuit_lab.code_assist import (
-    CatalogError, insertion_text, load_standard_catalog, search_items, validate_catalog,
+    CatalogError, insertion_text, load_standard_catalog, render_template, search_items, validate_catalog,
 )
 
 
@@ -74,7 +74,8 @@ class CodeAssistTests(unittest.TestCase):
         for item in items:
             if item.language == "python":
                 with self.subTest(item=item.id):
-                    compile(item.code, item.id, "exec")
+                    code = render_template(item, {parameter["name"]: parameter["default"] for parameter in item.parameters}) if item.parameters else item.code
+                    compile(code, item.id, "exec")
             if item.kind == "TEMPLATE" and item.targets in (("pi",), ("arduino",)):
                 self.assertTrue(item.required_hardware, item.id)
                 self.assertTrue(item.usage_conditions, item.id)

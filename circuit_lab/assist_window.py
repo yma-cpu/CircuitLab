@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from circuit_lab.code_assist import CatalogError, insertion_text, search_items
+from circuit_lab.code_assist import CatalogError, insertion_text, render_template, search_items
 from circuit_lab.theme import THEMES
 
 
@@ -185,7 +185,9 @@ class AssistWindow(tk.Toplevel):
         self.insert_button.configure(text="新規ファイルに作成" if item.kind == "TEMPLATE" else "カーソル位置に挿入",
                                      state="normal" if self.master.mode in item.targets else "disabled")
         self._update_actions(item)
-        if self.master.mode in item.targets:
+        if item.kind == "TEMPLATE" and item.parameters:
+            self._set_preview(render_template(item, {parameter["name"]: parameter["default"] for parameter in item.parameters}))
+        elif self.master.mode in item.targets:
             editor = self.master.editor.text
             cursor = editor.index("insert")
             prefix = editor.get(f"{cursor} linestart", cursor)
@@ -231,7 +233,18 @@ class AssistWindow(tk.Toplevel):
             editor = self.master.editor.text
             cursor = editor.index("insert")
             prefix = editor.get(f"{cursor} linestart", cursor)
-            code = insertion_text(item, self.master.mode, prefix)
+            if item.kind == "TEMPLATE" and item.parameters:
+                if self.master.mode not in item.targets:
+                    raise CatalogError("現在の対象機器ではこのひな形を作成できません。")
+                from circuit_lab.template_dialogs import TemplateValuesDialog
+
+                dialog = TemplateValuesDialog(self, item)
+                self.wait_window(dialog)
+                if dialog.result is None:
+                    return
+                code = dialog.result
+            else:
+                code = insertion_text(item, self.master.mode, prefix)
         except CatalogError as error:
             messagebox.showwarning("挿入できません", str(error), parent=self)
             return
